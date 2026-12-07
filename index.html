@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261207ui2">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261207ui3">
 </head>
 <body>
 
@@ -1571,6 +1571,12 @@
     data = data || {};
     var target = $('#inquiry');
     if (!target) return;
+    /* 접수 완료 화면 뒤에 다른 섹션에서 문의를 누르면 원래 폼을 되돌린 뒤 채웁니다 */
+    var form = $('#inqForm');
+    if (form && !$('#inqCompany') && form.dataset.original) {
+      form.innerHTML = form.dataset.original;
+      setInqStatus('');
+    }
     var planEl = $('#inqPlan');
     if (planEl && (data.plan || data.ref === 'agency')) planEl.value = data.plan || '';
     inqOptions = Array.isArray(data.options) ? data.options : [];
@@ -1593,6 +1599,8 @@
   (function () {
     var form = $('#inqForm');
     if (!form) return;
+    /* 제출 직전 상태(버튼 비활성·"접수 중…")가 아니라 최초 폼 상태를 보관합니다 */
+    form.dataset.original = form.innerHTML;
 
     var planList = $('#inqPlanList');
     if (planList) {
@@ -1629,7 +1637,6 @@
       return '';
     }
     function showDone(p) {
-      if (!form.dataset.original) form.dataset.original = form.innerHTML;
       form.innerHTML =
         '<div class="inq-result" role="status">' +
           '<h3>문의가 접수되었습니다.</h3>' +
