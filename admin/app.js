@@ -1111,7 +1111,7 @@
 
   var ALIASES = {
     slug: ['slug', 'shortcode', 'code', '슬러그'],
-    title: ['title', 'caption', 'description', 'post', '제목', '콘텐츠 제목', '게시물', '캡션', '내용'],
+    title: ['title', 'caption', 'description', '캡션', '내용', '제목', '콘텐츠 제목', 'post', '게시물'],
     brand: ['brand', '브랜드'],
     type: ['type', 'format', 'media type', '형식', '콘텐츠 유형', '유형'],
     categories: ['categories', 'category', '업종', '카테고리'],
