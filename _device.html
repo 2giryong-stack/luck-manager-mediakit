@@ -18,5 +18,6 @@
   <figure><figcaption>admin · login · 390</figcaption><iframe class="m" src="admin/?dev=1"></iframe></figure>
   <figure><figcaption>admin · mock · 390</figcaption><iframe class="m" src="admin/_mock-test.html?dev=1"></iframe></figure>
   <figure><figcaption>public · 390</figcaption><iframe class="m" src="./?dev=1"></iframe></figure>
+<script>Array.prototype.forEach.call(document.querySelectorAll("iframe"), function(f){ var u=f.getAttribute("src"); f.src=u+(u.indexOf("?")>-1?"&":"?")+"t="+Date.now(); });</script>
 </body>
 </html>
