@@ -83,11 +83,10 @@ window.MEDIAKIT = {
       {
         label: "인스타그램 팔로워",
         approx: false,
-        value: 10008,
+        value: 10,
         decimals: 0,
-        unit: "명",
-        level: "sub",
-        badge: "10K+"
+        unit: "K+",
+        level: "sub"
       }
     ],
     footnote:
@@ -517,8 +516,12 @@ window.MEDIAKIT = {
   },
 
   /* ---------- 09. ADVERTISING SERVICE ----------
-     단가를 공개합니다. 실적을 과장하거나 성과를 약속하는 문구는 쓰지 않습니다. */
+     단가를 공개합니다. 실적을 과장하거나 성과를 약속하는 문구는 쓰지 않습니다.
+     rev: 단가표 버전. DB(mediakit_channels.service)의 rev 가 다르면
+          공개 페이지는 이 기본값(최신 단가표)을 먼저 보여 줍니다.
+          /admin/ → 광고 상품 관리 → "기본 상품·단가표 최신화" 로 DB 를 맞춥니다. */
   service: {
+    rev: 3,
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
     title: "캠페인 목적에 따라 선택하는 광고 솔루션",
@@ -567,7 +570,7 @@ window.MEDIAKIT = {
         id: "integrated",
         no: "03",
         en: "INTEGRATED CAMPAIGN",
-        ko: "릴스 + 카드뉴스",
+        ko: "통합 홍보 패키지",
         price: 250000,
         priceNote: "",
         desc: "사전 홍보와 현장 콘텐츠를 하나의 캠페인으로 운영합니다.",
@@ -586,33 +589,100 @@ window.MEDIAKIT = {
         ]
       },
       {
-        id: "story",
+        id: "premium",
         no: "04",
-        en: "STORY",
-        ko: "스토리 단독 홍보",
-        price: 50000,
+        en: "PREMIUM CAMPAIGN",
+        ko: "프리미엄 홍보 패키지",
+        price: 500000,
         priceNote: "",
-        desc: "피드 콘텐츠 없이 스토리만으로 짧게 소식을 알립니다.",
-        fit: "짧게 소식과 링크만 알리고 싶을 때",
+        desc: "콘텐츠 제작부터 지속적인 노출, 댓글 기반 자동 DM까지 결합한 집중 홍보 패키지입니다.",
+        fit: "브랜드 인지도 확대와 실질적인 방문·예약·구매 전환을 함께 유도하고 싶을 때",
         fitFor: [],
-        highlight: "",
+        highlight: "개별 상품 진행 대비 100,000원 절감",
         recommended: false,
+        tone: "premium",
         is_public: true,
         includes: [
-          "인스타그램 스토리 홍보 1회",
-          "예약·구매 링크 연결",
-          "24시간 노출"
+          "카드뉴스 업로드 1회",
+          "현장 방문형 릴스 업로드 1회",
+          "스토리 홍보 2회",
+          "댓글 기반 자동 DM 마케팅",
+          "게시물 상단 고정 14일",
+          "캠페인 일정에 맞춘 단계별 집중 홍보",
+          "개별 상품 진행 대비 100,000원 절감"
         ]
       }
     ],
     options: [
-      { id: "dm", title: "댓글 기반 자동 DM 마케팅", price: 50000, priceNote: "+50,000원", desc: "기본 상품에 추가해 운영합니다.", is_public: true },
-      { id: "raw", title: "원본 영상 제공", price: null, priceNote: "별도 협의", desc: "편집 전 원본 소스 제공", is_public: true },
-      { id: "clean", title: "클린본 제공", price: null, priceNote: "별도 협의", desc: "로고·자막을 뺀 클린 버전", is_public: true },
-      { id: "reuse", title: "콘텐츠 2차 활용", price: null, priceNote: "별도 협의", desc: "브랜드 채널·광고 소재로 활용", is_public: true },
-      { id: "partnership", title: "파트너십 광고", price: null, priceNote: "별도 협의", desc: "장기 파트너 관계 기반 협업", is_public: true },
-      { id: "travel", title: "서울 외 지역 출장", price: null, priceNote: "별도 협의", desc: "지방 팝업·행사 현장 방문", is_public: true },
-      { id: "urgent", title: "긴급 제작 및 업로드", price: null, priceNote: "별도 협의", desc: "단축 일정으로 제작·업로드", is_public: true }
+      {
+        id: "story",
+        title: "스토리 홍보",
+        price: 50000,
+        priceNote: "",
+        desc: "단독 또는 추가 스토리 홍보 1회",
+        is_public: true
+      },
+      {
+        id: "dm",
+        title: "댓글 기반 자동 DM 마케팅",
+        price: 50000,
+        priceNote: "+50,000원",
+        desc: "댓글 참여자를 대상으로 예약·구매·행사 정보 및 링크 자동 전달",
+        is_public: true
+      },
+      {
+        id: "pin",
+        title: "게시물 상단 고정",
+        price: null,
+        priceNote: "기간별",
+        desc: "인스타그램 프로필 상단에 광고 콘텐츠를 고정하여 지속적인 노출 유도 (게시물 1개 기준)",
+        periods: [
+          { label: "7일", price: 100000 },
+          { label: "14일", price: 200000 },
+          { label: "30일", price: 350000 }
+        ],
+        is_public: true
+      },
+      {
+        id: "raw",
+        title: "원본 영상 제공",
+        price: null,
+        priceNote: "별도 협의",
+        desc: "편집 전 원본 촬영 소스 제공",
+        is_public: true
+      },
+      {
+        id: "clean",
+        title: "클린본 제공",
+        price: null,
+        priceNote: "별도 협의",
+        desc: "로고·자막을 제거한 클린 버전 제공",
+        is_public: true
+      },
+      {
+        id: "reuse",
+        title: "콘텐츠 2차 활용",
+        price: null,
+        priceNote: "별도 협의",
+        desc: "브랜드 채널 및 광고 소재로 활용",
+        is_public: true
+      },
+      {
+        id: "partnership",
+        title: "파트너십 광고",
+        price: null,
+        priceNote: "별도 협의",
+        desc: "인스타그램 파트너십 광고 집행 권한 제공",
+        is_public: true
+      },
+      {
+        id: "travel",
+        title: "서울 외 지역 출장",
+        price: null,
+        priceNote: "별도 협의",
+        desc: "지방 팝업·행사 현장 방문",
+        is_public: true
+      }
     ],
     dm: {
       enabled: true,
@@ -639,7 +709,7 @@ window.MEDIAKIT = {
     estimator: {
       enabled: true,
       title: "예상 견적 계산기",
-      sub: "기본 상품과 추가 옵션을 선택하면 예상 금액이 바로 계산됩니다.",
+      sub: "기본 상품과 추가 옵션을 선택하면 예상 금액이 바로 계산됩니다. 게시물 상단 고정은 기간을 고를 수 있습니다.",
       note: "최종 견적은 캠페인 조건 확인 후 확정됩니다."
     },
     note: "표시된 금액은 기본 광고 단가입니다. 일정과 범위는 협의 후 확정됩니다.",

@@ -1,18 +1,21 @@
 /* ============================================================
-   복대리 탐방 미디어킷 — Supabase 스키마 (2단계)
+   복대리 탐방 미디어킷 — Supabase 스키마 (2·3단계)
    ------------------------------------------------------------
    Supabase Dashboard → SQL Editor 에서 이 파일 전체를 실행하세요.
-   여러 번 실행해도 안전하도록(create table if not exists,
-   drop policy if exists, on conflict do nothing) 작성했습니다.
+   여러 번 실행해도 안전하도록(create table if not exists, add column
+   if not exists, drop policy if exists, on conflict do nothing)
+   작성했습니다. 이미 2단계 DB 라면 이 파일을 다시 실행하거나
+   supabase/migration-stage3.sql 만 실행해도 됩니다(결과 동일).
 
    구성
    1. 확장 · 공통 함수
    2. 관리자 판별 (RLS 기준)
    3. 테이블: mediakit_channels / portfolio_items / brand_partners
              / case_studies / admin_users / integration_settings
+             / ig_daily_metrics(3단계 · 인스타 자동 수집)
    4. RLS 정책 (공개 읽기 / 관리자 쓰기)
    5. Storage 버킷 mediakit-assets + 정책
-   6. 트리거 · 인덱스
+   6. 트리거 · 인덱스 · GRANT
    ============================================================ */
 
 create extension if not exists pgcrypto;
@@ -90,6 +93,9 @@ create table if not exists public.mediakit_channels (
   sections      jsonb not null default '{}'::jsonb,
   /* 관리자 설정(비밀값 아님) — 공개 읽기 허용되므로 토큰은 넣지 않습니다 */
   admin_settings jsonb not null default '{}'::jsonb,
+  /* 인스타 자동 수집 상태(3단계) — 마지막 수집 시각·결과 요약 */
+  ig_last_synced_at timestamptz,
+  ig_sync_status    jsonb not null default '{}'::jsonb,
   is_published  boolean not null default true,
   published_at  timestamptz,
   updated_at    timestamptz not null default now(),
@@ -124,10 +130,25 @@ create table if not exists public.portfolio_items (
   production_note     text,
   /* 성과 지표별 공개 여부 {"views":true,"reach":false,...} */
   visible_metrics     jsonb not null default '{}'::jsonb,
+  /* 인스타 자동 수집 메타(3단계) */
+  ig_media_id         text,                      -- 인스타 미디어 ID (중복 방지 키)
+  caption             text,                      -- 원본 캡션
+  media_product_type  text,                      -- FEED / REELS / STORY …
+  sync_source         text default 'manual',     -- manual | instagram
+  last_synced_at      timestamptz,               -- 마지막 수집 시각
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
   unique (channel_slug, slug)
 );
+
+/* 이미 2단계 표를 만든 DB 를 위해 같은 컬럼을 한 번 더 보장합니다 */
+alter table public.portfolio_items add column if not exists ig_media_id        text;
+alter table public.portfolio_items add column if not exists caption            text;
+alter table public.portfolio_items add column if not exists media_product_type text;
+alter table public.portfolio_items add column if not exists sync_source        text default 'manual';
+alter table public.portfolio_items add column if not exists last_synced_at     timestamptz;
+
+update public.portfolio_items set sync_source = 'manual' where sync_source is null;
 
 /* 3-3. 브랜드 파트너 */
 create table if not exists public.brand_partners (
@@ -172,6 +193,23 @@ create table if not exists public.integration_settings (
   updated_at    timestamptz not null default now()
 );
 
+/* 3-6. 인스타 일별 성과 스냅샷(3단계) — 관리자 전용
+   GitHub Actions 수집 스크립트가 (channel_slug, metric_date) 로 upsert 합니다. */
+create table if not exists public.ig_daily_metrics (
+  id                uuid primary key default gen_random_uuid(),
+  channel_slug      text not null default 'luck__manager',
+  metric_date       date not null,
+  followers_count   bigint,
+  reach             bigint,
+  views             bigint,
+  profile_views     bigint,
+  accounts_engaged  bigint,
+  source            text not null default 'instagram',
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  unique (channel_slug, metric_date)
+);
+
 /* ---------- 4. RLS ---------- */
 
 alter table public.mediakit_channels    enable row level security;
@@ -180,6 +218,7 @@ alter table public.brand_partners       enable row level security;
 alter table public.case_studies         enable row level security;
 alter table public.admin_users          enable row level security;
 alter table public.integration_settings enable row level security;
+alter table public.ig_daily_metrics     enable row level security;
 
 /* 채널 정보 — 누구나 읽기, 관리자만 쓰기 */
 drop policy if exists "channels public read"  on public.mediakit_channels;
@@ -230,6 +269,12 @@ create policy "admin_users admin read" on public.admin_users
 /* 연동 설정 — 관리자만 */
 drop policy if exists "integration admin all" on public.integration_settings;
 create policy "integration admin all" on public.integration_settings
+  for all to authenticated using (public.is_mediakit_admin())
+  with check (public.is_mediakit_admin());
+
+/* 인스타 일별 성과 — 관리자만(공개 페이지 읽기 불가) */
+drop policy if exists "ig_daily admin all" on public.ig_daily_metrics;
+create policy "ig_daily admin all" on public.ig_daily_metrics
   for all to authenticated using (public.is_mediakit_admin())
   with check (public.is_mediakit_admin());
 
@@ -287,11 +332,57 @@ drop trigger if exists trg_integration_updated on public.integration_settings;
 create trigger trg_integration_updated before update on public.integration_settings
   for each row execute function public.set_updated_at();
 
+drop trigger if exists trg_ig_daily_updated on public.ig_daily_metrics;
+create trigger trg_ig_daily_updated before update on public.ig_daily_metrics
+  for each row execute function public.set_updated_at();
+
 create index if not exists idx_portfolio_channel on public.portfolio_items (channel_slug, sort_order);
 create index if not exists idx_partners_channel  on public.brand_partners (channel_slug, sort_order);
 create index if not exists idx_cases_channel     on public.case_studies (channel_slug, sort_order);
 
-/* ---------- 7. 관리자 이메일 등록(선택) ----------
+/* 인스타 자동 수집(3단계) */
+create unique index if not exists portfolio_items_ig_media_id_key
+  on public.portfolio_items (ig_media_id)
+  where ig_media_id is not null;
+create index if not exists idx_portfolio_sync   on public.portfolio_items (channel_slug, sync_source);
+create index if not exists idx_portfolio_public on public.portfolio_items (channel_slug, is_public);
+create index if not exists idx_ig_daily_channel_date
+  on public.ig_daily_metrics (channel_slug, metric_date desc);
+
+/* ---------- 7. GRANT ----------
+   RLS 정책과 별개로 테이블 권한이 필요합니다.
+   · anon  : 공개 읽기 대상 4개 테이블만 SELECT
+             (integration_settings · ig_daily_metrics · admin_users 제외)
+   · authenticated / service_role : 전 테이블 권한 부여(실제 통과는 RLS 가 결정)
+   여러 번 실행해도 안전합니다. */
+
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select on public.mediakit_channels to anon, authenticated;
+grant select on public.portfolio_items   to anon, authenticated;
+grant select on public.brand_partners    to anon, authenticated;
+grant select on public.case_studies      to anon, authenticated;
+
+grant select, insert, update, delete on public.mediakit_channels    to authenticated;
+grant select, insert, update, delete on public.portfolio_items      to authenticated;
+grant select, insert, update, delete on public.brand_partners       to authenticated;
+grant select, insert, update, delete on public.case_studies         to authenticated;
+grant select, insert, update, delete on public.admin_users          to authenticated;
+grant select, insert, update, delete on public.integration_settings to authenticated;
+grant select, insert, update, delete on public.ig_daily_metrics     to authenticated;
+
+grant all on public.mediakit_channels    to service_role;
+grant all on public.portfolio_items      to service_role;
+grant all on public.brand_partners       to service_role;
+grant all on public.case_studies         to service_role;
+grant all on public.admin_users          to service_role;
+grant all on public.integration_settings to service_role;
+grant all on public.ig_daily_metrics     to service_role;
+
+grant execute on function public.is_mediakit_admin() to anon, authenticated, service_role;
+grant execute on function public.set_updated_at()    to anon, authenticated, service_role;
+
+/* ---------- 8. 관리자 이메일 등록(선택) ----------
    RLS 는 bbbxks@naver.com 을 기본 관리자로 인정합니다.
    다른 계정도 관리자로 쓰려면 아래 주석을 풀고 이메일을 넣으세요. */
 insert into public.admin_users (email, label)

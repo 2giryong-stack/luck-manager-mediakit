@@ -202,6 +202,13 @@ input[type=checkbox]{width:15px;height:15px;accent-color:var(--ink);margin:0;fle
 .chip--paid{background:var(--accent-soft);color:var(--accent)}
 .chip--off{background:var(--line-2);color:var(--ink-3)}
 .chip--on{background:var(--ok-soft);color:var(--ok)}
+.chip--ig{background:#E8EEFB;color:#2B4C86}
+.chip--warn{background:var(--warn-soft);color:var(--warn)}
+.period-box{display:grid;gap:4px;min-width:132px}
+.period-row{display:flex;gap:4px;align-items:center}
+.period-row input[type=text]{width:52px;flex:none;padding:5px 6px;font-size:11.5px}
+.period-row input[type=number]{width:86px;flex:none;padding:5px 6px;font-size:11.5px}
+.est-opt-group{display:block}
 .dot-sep{color:var(--line);}
 
 /* ---------- 툴바 ---------- */

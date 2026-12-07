@@ -1,0 +1,14 @@
+{
+  "name": "luck-manager-mediakit",
+  "version": "3.0.0",
+  "private": true,
+  "description": "복대리 탐방 미디어킷 — 정적 사이트 · 관리자 · Instagram Graph API 자동 수집",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-instagram.mjs",
+    "sync:dry": "DRY_RUN=1 node scripts/sync-instagram.mjs",
+    "check": "node --check scripts/sync-instagram.mjs"
+  }
+}

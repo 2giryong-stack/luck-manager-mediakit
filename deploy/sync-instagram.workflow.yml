@@ -1,0 +1,77 @@
+name: sync-instagram
+
+# 매일 06:00 KST(21:00 UTC) 한 번 + 필요할 때 수동 실행
+# 무료 한도: 공개 저장소의 Actions 는 무료입니다. 스케줄 실행은 몇 분이면 끝납니다.
+
+on:
+  schedule:
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+    inputs:
+      sync_limit:
+        description: '수집할 최근 게시물 수 (1~500)'
+        required: false
+        default: '100'
+      thumbs:
+        description: '썸네일 Storage 업로드 (1=예, 0=아니오)'
+        required: false
+        default: '1'
+      dry_run:
+        description: 'DRY RUN (1=API만 읽고 DB는 건드리지 않음)'
+        required: false
+        default: '0'
+
+concurrency:
+  group: sync-instagram
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Instagram → Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Show configuration (비밀값 제외)
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          HAS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN != '' }}
+          HAS_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+        run: |
+          echo "IG_USER_ID      : ${IG_USER_ID:-17841463387295909 (기본값)}"
+          echo "IG_ACCESS_TOKEN : ${HAS_TOKEN}"
+          echo "SERVICE_ROLE    : ${HAS_SERVICE_KEY}"
+          echo "SYNC_LIMIT      : ${{ github.event.inputs.sync_limit || '100' }}"
+
+      - name: Sync Instagram
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_APP_ID: ${{ secrets.IG_APP_ID }}
+          IG_APP_SECRET: ${{ secrets.IG_APP_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SYNC_LIMIT: ${{ github.event.inputs.sync_limit || '100' }}
+          SYNC_THUMBS: ${{ github.event.inputs.thumbs || '1' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || '0' }}
+          CHANNEL_SLUG: luck__manager
+        run: node scripts/sync-instagram.mjs
+
+      - name: Upload run report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-sync-report
+          path: sync-report.json
+          if-no-files-found: ignore
+          retention-days: 14

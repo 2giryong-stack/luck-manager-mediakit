@@ -15,7 +15,10 @@
 | `data.js` | 기본값(폴백) — 모든 수치 · 기준일 · 타깃 데이터 · 브랜드 파트너 · 포트폴리오 · 캠페인 사례 · 광고 상품 · 연락처 |
 | `assets/mediakit-live.js` | Supabase REST 로 채널·콘텐츠·브랜드·사례를 읽어 화면에 반영 (실패 시 data.js 폴백) |
 | `admin/` | PC·모바일 통합 관리자 페이지 (`/admin/`) — 로그인 · 10개 메뉴 |
+| `scripts/sync-instagram.mjs` | Instagram Graph API 자동 수집 (Node 20 내장 fetch · 외부 패키지 없음) |
+| `deploy/sync-instagram.workflow.yml` | 매일 06:00 KST 자동 실행 워크플로 — **처음 한 번** `.github/workflows/sync-instagram.yml` 로 복사 |
 | `supabase/schema.sql` | 테이블 · RLS · Storage 버킷 생성 SQL (최초 1회) |
+| `supabase/migration-stage3.sql` | 2단계 DB 에 3단계 변경(인스타 수집 · 단가표)만 적용 |
 | `supabase/seed.sql` | 현재 data.js 값으로 DB 초기 데이터 넣기 |
 | `images/` | 콘텐츠 썸네일 · 브랜드 로고 이미지 (직접 경로를 넣을 때) |
 
@@ -47,6 +50,8 @@ DB 테이블이 없거나 비어 있거나 네트워크가 막혀도 기존 화�
 - 쓰기(`insert/update/delete`)와 Storage 업로드는 `authenticated` 중
   `bbbxks@naver.com`(또는 `admin_users` 등록자)만 가능합니다(RLS).
 - 인스타그램 토큰 등 민감값은 공개 읽기가 막힌 `integration_settings` 테이블에만 저장합니다.
+- 자동 수집 스크립트의 액세스 토큰·서비스 키는 **GitHub Actions Secrets** 에만 두고,
+  코드·커밋·공개 페이지에는 넣지 않습니다.
 
 ### 관리자 메뉴
 
@@ -58,7 +63,7 @@ DB 테이블이 없거나 비어 있거나 네트워크가 막혀도 기존 화�
 | 업종별 카테고리 | 추가·수정·삭제(라벨 변경 시 콘텐츠 태그 동기화) |
 | 브랜드 관리 | 브랜드 · 로고 업로드 · 유료/일반 취재 · 공개 여부 |
 | 광고 캠페인 관리 | 사례 CRUD · 섹션 전체 공개 토글 |
-| 광고 상품 관리 | 상품·단가·포함 범위·추가 옵션·DM 마케팅·대표 추천·공개 여부·상품 추가/삭제 |
+| 광고 상품 관리 | 상품·단가·포함 범위·추가 옵션(기간별 가격 포함)·DM 마케팅·대표 추천·공개 여부·상품 추가/삭제 |
 | 미디어킷 설정 | 섹션 공개 · HERO 문구 · 문의 정보 · 미리보기 · 최종 공개 반영 |
 | 인스타그램 연동 | Graph API 절차 안내 · 계정/토큰 저장(실제 연동 전) |
 | 데이터 백업·설정 | JSON 내보내기/가져오기 · 콘텐츠 CSV · 로그아웃 |
@@ -78,6 +83,96 @@ DB 테이블이 없거나 비어 있거나 네트워크가 막혀도 기존 화�
 - **최종 공개 반영**: 설정을 저장하고 `is_published`/`published_at` 을 갱신한 뒤
   캐시를 피해 공개 페이지를 새로 엽니다.
 
+
+## 3단계: Instagram Graph API 자동 수집
+
+매일 06:00(KST) GitHub Actions 가 Meta 공식 API 로 팔로워·도달·조회수·게시물 성과를 모아
+Supabase 에 넣습니다. 공개 저장소의 Actions 는 무료이고, 1회 실행은 수 분이면 끝납니다.
+
+### 1회 설정
+
+1. **Supabase SQL Editor** 에서 `supabase/migration-stage3.sql` 을 실행합니다.
+   (2단계 스키마를 이미 실행한 DB 기준. `schema.sql` 을 다시 실행해도 결과는 같습니다.)
+2. 저장소 **Settings → Secrets and variables → Actions** 에 아래를 등록합니다.
+
+   | Secret | 필수 | 내용 |
+   | --- | --- | --- |
+   | `IG_ACCESS_TOKEN` | 필수 | Meta 장기 액세스 토큰 (약 60일마다 교체) |
+   | `IG_USER_ID` | 선택 | 인스타 비즈니스 계정 ID (기본 `17841463387295909`) |
+   | `IG_APP_ID` | 선택 | 토큰 유효기간 확인·연장에 사용 |
+   | `IG_APP_SECRET` | 선택 | 위와 함께 사용하는 앱 시크릿 |
+   | `SUPABASE_URL` | 필수 | `https://blcujzgszfylhdeuwkqf.supabase.co` |
+   | `SUPABASE_SERVICE_ROLE_KEY` | 필수 | 서버 전용 키 (RLS 우회) — Actions Secret 에만 보관 |
+
+3. 워크플로 파일을 저장소의 `.github/workflows/sync-instagram.yml` 로 한 번 옮깁니다.
+   - GitHub 웹에서 **Add file → Create new file** → 경로 `.github/workflows/sync-instagram.yml` →
+     저장소의 `deploy/sync-instagram.workflow.yml` 내용을 그대로 붙여 넣고 커밋.
+   - (앱 권한으로 워크플로 파일을 직접 올릴 수 없어 이 한 단계만 손으로 합니다. 이후 수정은 웹에서.)
+4. **Actions → sync-instagram → Run workflow** 로 한 번 수동 실행합니다.
+   (`sync_limit`=게시물 수, `thumbs`=썸네일 업로드, `dry_run`=API만 읽기)
+5. `/admin/` → **인스타그램 연동** 에서 마지막 동기화 시각·팔로워·상태(ok/error)를 확인합니다.
+
+### 수집 내용
+
+- **계정**: `id` · `username` · `followers_count` · `media_count`
+- **인구통계**: `follower_demographics`(lifetime) 의 `city` · `gender` · `age`
+  (지원되지 않는 breakdown 은 경고만 남기고 건너뜁니다)
+- **일별 성과**: `follower_count` · `reach` · `views` → `ig_daily_metrics`
+  (`channel_slug` + `metric_date` 기준 upsert, 같은 날짜는 한 행)
+- **게시물/릴스**: 최근 `SYNC_LIMIT`(기본 100, 최대 500)건의 reach · saved · shares · views ·
+  좋아요 · 댓글 · permalink
+- **썸네일**: `thumbnail_url || media_url` 을 내려받아 Storage `mediakit-assets/ig/{media_id}.jpg`
+  로 올리고 **영구 Public URL** 을 `thumb_url` 에 저장합니다. 이미 올린 파일은 재사용합니다.
+- **새 게시물은 `is_public = false`** 로 저장됩니다. 관리자가 `/admin/` 콘텐츠 관리에서 공개를 켭니다.
+- **이미 DB 에 있는 항목**은 수치(`views`·`reach`·`likes`·`comments`·`saves`·`shares`) ·
+  `thumb_url` · `post_url` · `last_synced_at` 만 갱신합니다.
+  제목 · 브랜드 · 카테고리 · 협업 · 공개 여부 · 고정 · 캠페인 목적 · 제작 메모 · 지표 공개 설정은
+  관리자가 수정한 값을 그대로 둡니다.
+- 기존 수동 누적 데이터(**6개월 1,530만 회**)와 `performance`·`hero` 수치는 덮어쓰지 않습니다.
+  API 기준 최신 팔로워·30일/90일 합계·마지막 동기화·상태는
+  `mediakit_channels.ig_sync_status` 와 `integration_settings.instagram.api` 에 기록합니다.
+- CSV 로 먼저 들어온 같은 게시물은 `permalink` 의 shortcode 로 찾아 **중복 생성 없이 연결**합니다.
+
+### 관리자 화면
+
+- **인스타그램 연동**: 마지막 동기화 · 결과(ok/error) · 팔로워 · 30일/90일 도달·조회 ·
+  토큰 만료 · 인구통계 · 오류 메시지 · 실행 로그 링크, Secrets 목록과 수동 실행 링크,
+  기존 **CSV 일괄 업로드** 유지
+- **콘텐츠 관리**: 공개 필터에 **비공개(인스타 수집 대기)** 추가, 출처 배지(`인스타 자동`/`수동`),
+  **대기 N건 선택 → 선택 공개** 일괄 처리
+
+### 로컬 실행 · 문제 해결
+
+```bash
+node scripts/sync-instagram.mjs             # 실제 수집 + DB 반영
+DRY_RUN=1 node scripts/sync-instagram.mjs   # API 만 읽고 DB 는 건드리지 않음
+```
+
+- `190` 오류: 액세스 토큰 만료/해지 → `IG_ACCESS_TOKEN` 교체
+- `100` 오류 중 지표 관련: API 가 해당 지표를 지원하지 않는 경우 → 스크립트가 자동으로 건너뜁니다
+- 토큰·서비스 키는 로그와 리포트에서 `***` 로 가려집니다.
+
+---
+
+## 광고 상품 단가표 (2026.12 · service.rev 3)
+
+| No | 상품 | 단가 | 비고 |
+| --- | --- | --- | --- |
+| 01 | CARD NEWS · 사전 홍보형 카드뉴스 | 100,000원 | |
+| 02 | REELS · 현장 방문형 릴스 | 200,000원 | 스토리 홍보 1회 기본 포함 (50,000원 상당) |
+| 03 | INTEGRATED CAMPAIGN · 통합 홍보 패키지 | 250,000원 | **대표 추천** · 개별 상품 대비 50,000원 절감 |
+| 04 | PREMIUM CAMPAIGN · 프리미엄 홍보 패키지 | 500,000원 | 개별 상품 대비 100,000원 절감 · DM·상단 고정 포함 |
+
+추가 옵션 8종(PC 4×2 배열): ① 스토리 홍보 50,000원 ② 댓글 기반 자동 DM +50,000원
+③ 게시물 상단 고정 7일 100,000 / 14일 200,000 / 30일 350,000 ④ 원본 영상 제공
+⑤ 클린본 제공 ⑥ 콘텐츠 2차 활용 ⑦ 파트너십 광고 ⑧ 서울 외 지역 출장 — ④~⑧은 별도 협의.
+
+- 공개 페이지의 **예상 견적 계산기**는 기본 상품 4종 + 옵션(기간 선택 포함)을 실시간 합산합니다.
+- 이미 운영 중인 DB 의 단가표를 바꾸려면 `/admin/` → **광고 상품 관리** →
+  **"기본 상품·단가표 최신화"** (또는 `migration-stage3.sql` 의 5번 블록).
+  최신화 전에는 공개 페이지가 `data.js` 의 최신 단가표를 보여 줍니다.
+
+---
 
 ## 수정 방법
 
@@ -176,6 +271,11 @@ DB 테이블이 없거나 비어 있거나 네트워크가 막혀도 기존 화�
 ```
 
 - `service.options` — 추가 옵션(`title`·`price`·`priceNote`·`desc`·`is_public`). 단가 `null`이면 "별도 협의".
+  - `periods: [{label:"7일",price:100000}, …]` 를 넣으면 한 옵션 안에 **기간별 가격표**로 표시되고,
+    견적 계산기에서 기간을 골라 합계에 반영합니다(현재 `03. 게시물 상단 고정`).
+- `service.rev` — 단가표 버전. DB(`mediakit_channels.service`)의 `rev` 와 다르면
+  공개 페이지가 `data.js` 최신 단가표를 먼저 보여 줍니다. DB 는
+  **/admin/ → 광고 상품 관리 → "기본 상품·단가표 최신화"** 로 맞춥니다(또는 `migration-stage3.sql`).
 - `service.dm` — 댓글 기반 자동 DM 마케팅 소개(진행 단계·활용 사례·유의 문구).
 - `service.agency` — 광고대행사·정기 협업 안내, `service.disclaimer` — 하단 단가 유의 문구.
 - `service.estimator` — 공개 페이지의 **예상 견적 계산기** 설정. 기본 상품 1개 + 옵션 합계를 계산하고,

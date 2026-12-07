@@ -11,6 +11,10 @@
   var DEFAULTS = window.MEDIAKIT || null;
   var CH = (B && B.config && B.config.channel) || 'luck__manager';
 
+  /* 3단계 — 인스타 자동 수집 링크 */
+  var IG_ACTIONS_URL = 'https://github.com/2giryong-stack/luck-manager-mediakit/actions/workflows/sync-instagram.yml';
+  var IG_SECRETS_URL = 'https://github.com/2giryong-stack/luck-manager-mediakit/settings/secrets/actions';
+
   if (!B) {
     document.getElementById('boot').innerHTML = '<p style="max-width:320px;text-align:center;line-height:1.7">관리자 스크립트를 불러오지 못했습니다.<br>페이지를 새로고침해 주세요.</p>';
     return;
@@ -81,6 +85,13 @@
     return v.toLocaleString('ko-KR');
   }
   function today() { return new Date().toISOString().slice(0, 10); }
+  function dtText(v) {
+    if (!v) return '—';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    try { return d.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }); }
+    catch (e) { return d.toISOString(); }
+  }
   function nowStamp() {
     try { return new Date().toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }); }
     catch (e) { return new Date().toISOString(); }
@@ -241,8 +252,7 @@
   }
 
   function renderTopState() {
-    var name = (S.draft && S.draft.name) || '복대리 탐방';
-    $('#topName').textContent = name;
+    var name = (S.draft && S.draft.name) || '복대리 탐방';    $('#topName').textContent = name;
     var st = $('#topState');
     if (S.setupIssue) {
       st.className = 'pill pill--danger';
@@ -365,13 +375,26 @@
       ck(!!S.channel, '채널 데이터', S.channel ? '연결됨' : '초기 데이터를 불러오세요') +
       ck(S.items.length > 0, '콘텐츠 등록', S.items.length + '건') +
       ck(!!(S.draft && S.draft.categories && S.draft.categories.length), '업종 카테고리', (S.draft && S.draft.categories ? S.draft.categories.length : 0) + '개') +
-      ck(!!(S.integration && S.integration.instagram && S.integration.instagram.token), '인스타그램 연동', '연동 준비 필요 — CSV 일괄 업로드로 즉시 반영') +
+      igChecklistItem() +
       '</ul></div>';
 
     return html;
   }
-  function stat(label, value, foot) {
-    return '<div class="stat"><p class="s-label">' + esc(label) + '</p>' +
+  function igChecklistItem() {
+    var st = (S.channel && S.channel.ig_sync_status) || {};
+    var last = (S.channel && S.channel.ig_last_synced_at) || st.synced_at;
+    if (st.status === 'ok') {
+      return ck(true, '인스타 자동 수집', '마지막 ' + dtText(last) + ' · 팔로워 ' + fmt(st.followers_count) + ' · 이번 ' + fmt(st.collected) + '건');
+    }
+    if (st.status === 'error') {
+      return ck(false, '인스타 자동 수집', '오류 — [인스타그램 연동] 메뉴에서 원인 확인');
+    }
+    var pending = S.items.filter(function (i) { return i.sync_source === 'instagram' && !i.is_public; }).length;
+    if (pending) return ck(false, '인스타 자동 수집', '수집 대기 ' + pending + '건 — 공개 여부를 골라 주세요');
+    return ck(false, '인스타 자동 수집', '설정 필요 — 인스타그램 연동 메뉴에서 GitHub Secrets 안내');
+  }
+
+  function stat(label, value, foot) {    return '<div class="stat"><p class="s-label">' + esc(label) + '</p>' +
       '<p class="s-value">' + value + '</p>' +
       (foot ? '<p class="s-foot">' + esc(foot) + '</p>' : '') + '</div>';
   }
@@ -504,7 +527,9 @@
       if (S.filter.cat !== 'all' && (it.categories || []).indexOf(S.filter.cat) === -1) return false;
       if (S.filter.type !== 'all' && (it.type || '') !== S.filter.type) return false;
       if (S.filter.collab !== 'all' && (it.collab || '') !== S.filter.collab) return false;
-      if (S.filter.pub !== 'all' && String(!!it.is_public) !== S.filter.pub) return false;
+      if (S.filter.pub === 'pending') {
+        if (it.is_public || it.sync_source !== 'instagram') return false;
+      } else if (S.filter.pub !== 'all' && String(!!it.is_public) !== S.filter.pub) return false;
       return true;
     });
   }
@@ -535,9 +560,17 @@
       '</select>' +
       '<select id="ftype"><option value="all">모든 형식</option><option value="reels"' + (S.filter.type === 'reels' ? ' selected' : '') + '>릴스</option><option value="cardnews"' + (S.filter.type === 'cardnews' ? ' selected' : '') + '>카드뉴스</option></select>' +
       '<select id="fcollab"><option value="all">협업 전체</option><option value="paid"' + (S.filter.collab === 'paid' ? ' selected' : '') + '>유료</option><option value="editorial"' + (S.filter.collab === 'editorial' ? ' selected' : '') + '>일반 취재</option><option value=""' + (S.filter.collab === '' ? ' selected' : '') + '>미지정</option></select>' +
-      '<select id="fpub"><option value="all">공개 전체</option><option value="true"' + (S.filter.pub === 'true' ? ' selected' : '') + '>공개</option><option value="false"' + (S.filter.pub === 'false' ? ' selected' : '') + '>비공개</option></select>' +
+      '<select id="fpub"><option value="all">공개 전체</option><option value="true"' + (S.filter.pub === 'true' ? ' selected' : '') + '>공개만</option><option value="pending"' + (S.filter.pub === 'pending' ? ' selected' : '') + '>비공개(인스타 수집 대기)</option><option value="false"' + (S.filter.pub === 'false' ? ' selected' : '') + '>비공개만</option></select>' +
       '<span class="grow"></span><span class="card-sub">' + list.length + '개 표시 / 전체 ' + S.items.length + '개</span>' +
     '</div>';
+
+    var pendAll = S.items.filter(function (i) { return i.sync_source === 'instagram' && !i.is_public; });
+    if (pendAll.length) {
+      html += '<div class="alert alert--info" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
+        '<span style="flex:1;min-width:220px"><b>인스타 수집 대기 ' + pendAll.length + '건</b> — 자동 수집된 콘텐츠는 비공개로 저장됩니다. 공개할 항목을 골라 <b>선택 공개</b>를 누르세요.</span>' +
+        '<button class="btn btn--xs btn--solid" type="button" data-act="select-pending">대기 ' + pendAll.length + '건 선택</button>' +
+      '</div>';
+    }
 
     if (selCount) {
       html += '<div class="bulkbar"><b>' + selCount + '개 선택</b>' +
@@ -549,8 +582,8 @@
         '<select id="bulkCollab"><option value="">협업 변경 안 함</option><option value="paid">유료</option><option value="editorial">일반 취재</option><option value="none">미지정</option></select>' +
         '<button class="btn btn--xs" type="button" data-act="bulk-basic">적용</button>' +
         '<span class="dot-sep">|</span>' +
-        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="1">공개</button>' +
-        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="0">비공개</button>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="1">선택 공개</button>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="0">선택 비공개</button>' +
         '<button class="btn btn--xs btn--danger" type="button" data-act="bulk-del">삭제</button>' +
         '<button class="btn btn--xs" type="button" data-act="bulk-clear">선택 해제</button>' +
       '</div>';
@@ -573,6 +606,8 @@
     meta.push('<span class="chip">' + (it.type === 'reels' ? '릴스' : it.type === 'cardnews' ? '카드뉴스' : '형식 미지정') + '</span>');
     if (it.collab === 'paid') meta.push('<span class="chip chip--paid">유료</span>');
     if (it.collab === 'editorial') meta.push('<span class="chip">일반 취재</span>');
+    if (it.sync_source === 'instagram') meta.push('<span class="chip chip--ig">인스타 자동</span>');
+    else meta.push('<span class="chip">수동</span>');
     (it.categories || []).forEach(function (c) { meta.push('<span class="chip">' + esc(c) + '</span>'); });
     meta.push('<span>조회 ' + fmt(it.views) + '</span>');
     meta.push('<span>순서 ' + (it.sort_order || 0) + '</span>');
@@ -584,7 +619,7 @@
       '<div style="min-width:0">' +
         '<p class="r-title">' + esc(it.title || '(제목 없음)') +
           (it.pinned ? ' <span class="chip chip--paid">고정</span>' : '') +
-          (it.is_public ? '' : ' <span class="chip chip--off">비공개</span>') + '</p>' +
+          (it.is_public ? '' : ' <span class="chip chip--off">' + (it.sync_source === 'instagram' ? '수집 대기' : '비공개') + '</span>') + '</p>' +
         '<div class="r-meta">' + meta.join('') + '</div>' +
       '</div>' +
       '<div class="r-actions">' +
@@ -705,6 +740,23 @@
   }
 
   /* ---------- 7. 광고 상품 ---------- */
+  function serviceOutdated() {
+    var base = (DEFAULTS && DEFAULTS.service) || null;
+    var cur = (S.draft && S.draft.service) || null;
+    if (!base || !cur) return false;
+    var bp = base.plans || [], cp = cur.plans || [];
+    if (bp.length !== cp.length) return true;
+    for (var i = 0; i < bp.length; i++) {
+      if (!cp[i] || bp[i].id !== cp[i].id || Number(bp[i].price) !== Number(cp[i].price)) return true;
+    }
+    var bo = base.options || [], co = cur.options || [];
+    if (bo.length !== co.length) return true;
+    for (var j = 0; j < co.length; j++) {
+      if (!bo[j] || bo[j].id !== co[j].id) return true;
+    }
+    return false;
+  }
+
   function viewPlans() {
     if (S.setupIssue) return pageHead('광고 상품 관리') + setupCard();
     if (!S.channel) return pageHead('광고 상품 관리') + emptyChannel();
@@ -716,6 +768,14 @@
     var html = pageHead('광고 상품 관리',
       '공개 페이지 ADVERTISING SERVICE 의 상품·단가·옵션과 예상 견적 계산기를 관리합니다. 저장한 단가가 공개 페이지에 바로 반영됩니다.',
       '<button class="btn btn--solid" type="button" data-act="save-plans">저장</button>');
+
+    if (serviceOutdated()) {
+      html += '<div class="alert alert--warn" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px">' +
+        '<span style="flex:1;min-width:240px"><b>기본 단가표와 달라 새 단가표로 맞출 수 있습니다.</b><br>' +
+        '상품 4종(10만·20만·25만·50만)과 추가 옵션 8종으로 한 번에 바꿉니다. 최신화 전에는 공개 페이지가 data.js 최신 단가표를 보여 줍니다.</span>' +
+        '<button class="btn btn--xs btn--solid" type="button" data-act="service-reset">기본 상품·단가표 최신화</button>' +
+        '</div>';
+    }
 
     html += '<div class="card"><div class="card-head"><h2>기본 상품</h2>' +
       '<span class="card-sub">' + plans.length + '개 · 대표 추천은 1개만 지정됩니다</span></div>';
@@ -765,7 +825,11 @@
         var b = 'service.options.' + i;
         return '<tr>' +
           '<td>' + tf(b + '.title', o.title) + '</td>' +
-          '<td class="num">' + nf(b + '.price', o.price) + '</td>' +
+          '<td class="num">' + (o.periods && o.periods.length
+            ? '<div class="period-box">' + o.periods.map(function (pr, j) {
+                return '<label class="period-row">' + tf(b + '.periods.' + j + '.label', pr.label) + nf(b + '.periods.' + j + '.price', pr.price) + '</label>';
+              }).join('') + '</div>'
+            : nf(b + '.price', o.price)) + '</td>' +
           '<td>' + tf(b + '.priceNote', o.priceNote, '+50,000원') + '</td>' +
           '<td>' + tf(b + '.desc', o.desc) + '</td>' +
           '<td><label class="check"><input type="checkbox" data-path="' + b + '.is_public"' + (o.is_public !== false ? ' checked' : '') + '> 공개</label></td>' +
@@ -881,38 +945,126 @@
   /* ---------- 9. 인스타그램 ---------- */
   function viewInstagram() {
     var ig = (S.integration && S.integration.instagram) || {};
-    var connected = !!ig.token;
-    var html = pageHead('인스타그램 연동',
-      'Meta 공식 Instagram Graph API 연동 준비 화면입니다.',
-      '<button class="btn btn--solid" type="button" data-act="ig-save">설정 저장</button>');
+    var api = ig.api || {};
+    var st = (S.channel && S.channel.ig_sync_status) || {};
+    var status = st.status || api.status || '';
+    var isOk = status === 'ok';
+    var isErr = status === 'error';
+    var lastSync = (S.channel && S.channel.ig_last_synced_at) || st.synced_at || api.last_synced_at || '';
+    var followers = st.followers_count != null ? st.followers_count : (api.followers_count != null ? api.followers_count : null);
+    var mediaCount = st.media_count != null ? st.media_count : (api.media_count != null ? api.media_count : null);
+    var collected = S.items.filter(function (i) { return !!i.ig_media_id; });
+    var pending = collected.filter(function (i) { return !i.is_public; });
+    var a30 = st.last_30d || api.last_30d || null;
+    var a90 = st.last_90d || api.last_90d || null;
+    var token = st.token || api.token || {};
+    var runUrl = (st.run && st.run.run_url) || api.run_url || '';
+    var errMsg = (st.error && st.error.message) || api.last_error || '';
 
-    html += '<div class="card"><div class="card-head"><h2>연동 상태</h2>' +
-      (connected ? '<span class="pill pill--warn">설정 저장됨 · 미연동</span>' : '<span class="pill pill--muted">연동 준비 필요</span>') + '</div>' +
-      '<p class="card-sub">현재 실제 API 호출은 하지 않습니다. 저장한 값은 DB(관리자 전용 테이블)에만 보관되며, 자동 수집 없이 성과를 반영하려면 아래 CSV 일괄 업로드를 쓰세요.</p>' +
-      '<div class="alert alert--info" style="margin-top:12px">연동 준비 필요 — 아래 <b>CSV 일괄 업로드</b>로 Meta Business Suite 내보내기 파일을 올리면 콘텐츠 성과가 즉시 반영됩니다.</div>' +
-      '<div class="btn-row"><button class="btn" type="button" data-act="csv-open">CSV 일괄 업로드</button>' +
+    var pill = isOk
+      ? '<span class="pill pill--ok">정상 · ' + esc(dtText(lastSync)) + '</span>'
+      : isErr
+        ? '<span class="pill pill--danger">오류</span>'
+        : '<span class="pill pill--muted">수집 기록 없음</span>';
+
+    var html = pageHead('인스타그램 연동',
+      'GitHub Actions 가 매일 06:00(KST) Meta 공식 Graph API 로 팔로워·도달·조회수와 게시물 성과를 모아 DB에 넣습니다. 새 게시물은 <b>비공개</b>로 들어오고, 아래 콘텐츠 관리에서 공개를 켜면 미디어킷에 나타납니다.',
+      '<a class="btn btn--solid" href="' + IG_ACTIONS_URL + '" target="_blank" rel="noopener">지금 수동 실행 ↗</a>');
+
+    /* 동기화 상태 */
+    html += '<div class="card"><div class="card-head"><h2>동기화 상태</h2>' + pill + '</div>';
+    html += '<div class="table-wrap"><table class="table"><tbody>' +
+      '<tr><th style="width:170px">마지막 수집</th><td>' + esc(dtText(lastSync)) +
+        (runUrl ? ' · <a class="link" href="' + esc(runUrl) + '" target="_blank" rel="noopener">실행 로그</a>' : '') + '</td></tr>' +
+      '<tr><th>결과</th><td>' + (isOk ? '<b style="color:var(--ok)">정상(ok)</b>' : isErr ? '<b style="color:var(--danger)">오류(error)</b>' : '—') +
+        (st.collected != null ? ' · 이번 수집 ' + fmt(st.collected) + '건 (새 ' + fmt(st.new_items || 0) + ' / 갱신 ' + fmt(st.updated_items || 0) + ')' : '') + '</td></tr>' +
+      '<tr><th>팔로워 (API)</th><td>' + fmt(followers) + '</td></tr>' +
+      '<tr><th>게시물 수 (API)</th><td>' + fmt(mediaCount) + '</td></tr>' +
+      '<tr><th>최근 30일</th><td>도달 ' + (a30 ? fmt(a30.reach) : '—') + ' · 조회 ' + (a30 ? fmt(a30.views) : '—') +
+        (a30 && a30.days ? ' <span class="card-sub">(' + a30.days + '일분)</span>' : '') + '</td></tr>' +
+      '<tr><th>최근 90일</th><td>도달 ' + (a90 ? fmt(a90.reach) : '—') + ' · 조회 ' + (a90 ? fmt(a90.views) : '—') + '</td></tr>' +
+      '<tr><th>토큰</th><td>' +
+        (token.expires_at ? '만료 ' + esc(String(token.expires_at).slice(0, 10)) + (token.days_left != null ? ' (' + token.days_left + '일 남음)' : '') : (token.valid === true ? '장기 토큰 · 만료 없음' : (token.note ? esc(token.note) : '—'))) +
+        '</td></tr>' +
+      '</tbody></table></div>';
+
+    if (isErr && errMsg) {
+      html += '<div class="alert alert--error" style="margin-top:12px"><b>마지막 실행 오류</b><br>' + esc(errMsg) +
+        (st.error && st.error.code ? ' <span class="card-sub">(code ' + esc(st.error.code) + ')</span>' : '') + '</div>';
+    }
+    if (!lastSync) {
+      html += '<div class="alert alert--info" style="margin-top:12px">아직 자동 수집 기록이 없습니다. 아래 <b>1회 설정</b>을 마치고 <b>지금 수동 실행</b>을 한 번 눌러 주세요.</div>';
+    }
+
+    /* 수집된 콘텐츠 */
+    html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>수집된 콘텐츠</h2>' +
+      '<span class="card-sub">인스타에서 가져온 항목 ' + collected.length + '건 · 공개 ' + (collected.length - pending.length) + '건 · 비공개(대기) ' + pending.length + '건</span></div>' +
+      '<p class="card-sub">새로 수집된 콘텐츠는 <b>is_public = false</b> 로 저장됩니다. 제목·브랜드·카테고리·협업 구분은 관리자가 정하고, 이후 수집은 성과 수치·썸네일·링크만 갱신합니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn btn--solid" type="button" data-act="go-pending"' + (pending.length ? '' : ' disabled') + '>비공개(수집 대기) ' + pending.length + '건 보기</button>' +
+        '<button class="btn" type="button" data-act="nav" data-val="contents">콘텐츠 관리로</button>' +
+      '</div></div>';
+
+    /* 인구통계 */
+    var aud = (st.audience || api.audience || {});
+    if (aud && (aud.city || aud.gender || aud.age)) {
+      html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>팔로워 인구통계 (API)</h2>' +
+        '<span class="card-sub">follower_demographics · lifetime</span></div>' +
+        '<div class="table-wrap"><table class="table"><thead><tr><th>구분</th><th>상위 값</th></tr></thead><tbody>';
+      [['city', '지역'], ['age', '연령'], ['gender', '성별']].forEach(function (pair) {
+        var rows = aud[pair[0]];
+        if (!rows || !rows.length) return;
+        html += '<tr><th style="width:120px">' + pair[1] + '</th><td>' +
+          rows.slice(0, 6).map(function (r) { return esc(r.key) + ' <b>' + fmt(r.value) + '</b>'; }).join(' · ') +
+          '</td></tr>';
+      });
+      html += '</tbody></table></div><p class="hint">참고용입니다. 미디어킷에 보이는 수치는 [채널 인사이트]에서 관리합니다.</p></div>';
+    }
+
+    /* 1회 설정 */
+    html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>1회 설정 — GitHub Actions</h2>' +
+      '<span class="pill pill--muted">비밀값은 GitHub Secrets 에만</span></div>' +
+      '<ol class="setup-steps" style="padding-left:18px">' +
+        '<li>Instagram 을 <b>프로페셔널 계정</b>으로 두고 Facebook 페이지와 연결합니다.</li>' +
+        '<li><a class="link" href="https://developers.facebook.com/" target="_blank" rel="noopener">Meta for Developers</a> 앱에 <b>Instagram Graph API</b> 제품을 추가하고 <b>instagram_basic · instagram_manage_insights · pages_show_list</b> 권한으로 <b>장기 액세스 토큰</b>을 발급합니다.</li>' +
+        '<li>비즈니스 계정 ID(<code>instagram_business_account.id</code>)를 확인합니다. (기본값 <code>17841463387295909</code>)</li>' +
+        '<li>Supabase Dashboard → <b>Project Settings → API</b> 에서 <b>service_role</b> 키를 복사합니다. (이 화면에는 붙여넣지 마세요)</li>' +
+        '<li><a class="link" href="' + IG_SECRETS_URL + '" target="_blank" rel="noopener">Settings → Secrets and variables → Actions</a> 에 아래 6개를 등록합니다.</li>' +
+        '<li><a class="link" href="' + IG_ACTIONS_URL + '" target="_blank" rel="noopener">워크플로</a>에서 <b>Run workflow</b> 로 한 번 수동 실행해 확인합니다.</li>' +
+      '</ol>' +
+      '<div class="table-wrap" style="margin-top:10px"><table class="table"><thead><tr><th>Secret 이름</th><th>필수</th><th>설명</th></tr></thead><tbody>' +
+        '<tr><td><code>IG_ACCESS_TOKEN</code></td><td>필수</td><td>Meta 장기 액세스 토큰 (약 60일마다 갱신)</td></tr>' +
+        '<tr><td><code>IG_USER_ID</code></td><td>선택</td><td>인스타 비즈니스 계정 ID (기본 17841463387295909)</td></tr>' +
+        '<tr><td><code>IG_APP_ID</code></td><td>선택</td><td>토큰 유효기간 확인·연장에 사용</td></tr>' +
+        '<tr><td><code>IG_APP_SECRET</code></td><td>선택</td><td>위와 함께 사용 (앱 시크릿)</td></tr>' +
+        '<tr><td><code>SUPABASE_URL</code></td><td>필수</td><td><code>' + esc(B.config.url) + '</code></td></tr>' +
+        '<tr><td><code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>필수</td><td>서버 전용 키 — RLS 우회, Actions Secret 에만 보관</td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="hint">보안: 액세스 토큰·서비스 키는 공개 페이지 코드, data.js, DB 공개 컬럼에 넣지 않습니다. 저장소에 커밋된 스크립트는 Secret 을 환경변수로만 읽습니다.</p>' +
+      '<p class="hint">처음 한 번: Actions 화면에 워크플로가 보이지 않으면 저장소의 <code>deploy/sync-instagram.workflow.yml</code> 을 <code>.github/workflows/sync-instagram.yml</code> 로 복사해 커밋하세요. (앱 권한으로 워크플로 파일을 직접 올릴 수 없습니다)</p>' +
+      '<div class="btn-row" style="margin-top:10px"><a class="btn" href="' + IG_SECRETS_URL + '" target="_blank" rel="noopener">Secrets 설정 열기 ↗</a>' +
+      '<a class="btn" href="' + IG_ACTIONS_URL + '" target="_blank" rel="noopener">워크플로 열기 ↗</a>' +
+      '<a class="btn btn--xs" href="../scripts/sync-instagram.mjs" target="_blank" rel="noopener">수집 스크립트 보기</a></div>' +
+      '<p class="hint">실행 일정: 매일 06:00 KST · 수동 실행 시 <code>sync_limit</code>(게시물 수) · <code>thumbs</code>(썸네일 업로드) · <code>dry_run</code> 을 지정할 수 있습니다.</p></div>';
+
+    /* CSV */
+    html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>CSV 일괄 업로드 (수동)</h2>' +
+      '<span class="card-sub">자동 수집과 함께 쓸 수 있습니다</span></div>' +
+      '<p class="card-sub">Meta Business Suite → 콘텐츠 → 내보내기(CSV) 파일을 올리면 콘텐츠 성과가 바로 반영됩니다. 같은 게시물은 자동 수집 시 인스타 항목과 연결됩니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn" type="button" data-act="csv-open">CSV 일괄 업로드</button>' +
       '<button class="btn btn--xs" type="button" data-act="csv-download">표준 CSV 양식 내려받기</button></div></div>';
 
-    html += '<div class="card"><div class="card-head"><h2>연동 절차 (Meta 공식)</h2></div><ol class="setup-steps" style="padding-left:18px">' +
-      '<li>Instagram 계정을 <b>프로페셔널 계정</b>으로 전환하고 Facebook 페이지와 연결합니다.</li>' +
-      '<li><a class="link" href="https://developers.facebook.com/" target="_blank" rel="noopener">Meta for Developers</a> 에서 앱을 만들고 <b>Instagram Graph API</b> 제품을 추가합니다.</li>' +
-      '<li><b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>pages_show_list</b> 권한으로 액세스 토큰을 발급합니다.</li>' +
-      '<li>비즈니스 계정 ID(<code>instagram_business_account.id</code>)를 확인합니다.</li>' +
-      '<li>토큰은 만료(약 60일)가 있으므로 장기 토큰으로 교환해 주기적으로 갱신합니다.</li>' +
-      '<li>서버리스 함수(예: Supabase Edge Function)에서 Graph API 를 호출해 <code>portfolio_items</code> 성과를 갱신하는 구조를 권장합니다.</li>' +
-      '</ol>' +
-      '<p class="hint">보안: 액세스 토큰은 절대 공개 페이지 코드나 data.js 에 넣지 마세요. 이 화면의 값은 관리자만 읽을 수 있는 테이블에 저장됩니다.</p></div>';
-
-    html += '<div class="card"><div class="card-head"><h2>계정·토큰 설정</h2></div>' +
+    /* 계정 메모 */
+    html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>계정 정보 · 메모</h2>' +
+      '<span class="card-sub">여기 값은 표시·기록용입니다. 자동 수집의 계정은 Actions 의 IG_USER_ID 를 따릅니다.</span></div>' +
       '<div class="form-row">' +
-        f('Instagram 핸들', '<input type="text" id="igHandle" value="' + esc(ig.handle || '@luck__manager') + '" placeholder="@luck__manager">') +
-        f('비즈니스 계정 ID', '<input type="text" id="igUserId" value="' + esc(ig.user_id || '') + '" placeholder="17841400000000000">') +
+        f('Instagram 핸들', '<input type="text" id="igHandle" value="' + esc(ig.handle || (st.username ? '@' + st.username : '@luck__manager')) + '" placeholder="@luck__manager">') +
+        f('비즈니스 계정 ID', '<input type="text" id="igUserId" value="' + esc(ig.user_id || '') + '" placeholder="17841463387295909">') +
       '</div>' +
-      f('장기 액세스 토큰', '<input type="password" id="igToken" value="' + esc(ig.token || '') + '" placeholder="EAAG...">', '관리자만 읽을 수 있는 테이블에 저장됩니다.') +
       f('메모', '<textarea id="igNote" rows="2">' + esc(ig.note || '') + '</textarea>') +
-      (ig.updated_at ? '<p class="hint">마지막 저장 ' + esc(new Date(ig.updated_at).toLocaleString('ko-KR')) + '</p>' : '') +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn btn--solid" type="button" data-act="ig-save">설정 저장</button></div>' +
-      '</div>';
+      (ig.updated_at ? '<p class="hint">마지막 저장 ' + esc(dtText(ig.updated_at)) + '</p>' : '') +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn btn--solid" type="button" data-act="ig-save">메모 저장</button></div>' +
+      '<p class="hint">토큰 입력란은 없습니다. 자동 수집 토큰은 GitHub Secrets 의 <code>IG_ACCESS_TOKEN</code> 에만 두세요. (DB·브라우저에 남기지 않습니다)</p></div>';
     return html;
   }
 
@@ -2086,6 +2238,15 @@
         if (ok3) renderView();
         break;
       }
+      case 'service-reset': {
+        var baseSvc = clone((DEFAULTS && DEFAULTS.service) || null);
+        if (!baseSvc || !baseSvc.plans) { toast('data.js 기본 단가표를 찾지 못했습니다.', 'error'); break; }
+        var okr = await confirmBox('기본 상품 4종(10만·20만·25만·50만)과 추가 옵션 8종의 <b>최신 단가표</b>로 바꿉니다.<br>지금 화면의 상품·옵션 내용은 이 기본값으로 대체됩니다.', '최신화');
+        if (!okr) break;
+        var okr2 = await saveChannelPatch({ service: baseSvc }, '단가표를 최신화했습니다. 공개 페이지에 바로 반영됩니다.');
+        if (okr2) renderView();
+        break;
+      }
       case 'settings-save': {
         var d4 = clone(S.draft);
         prepareListsForSave(d4);
@@ -2096,19 +2257,31 @@
 
       /* 인스타그램 */
       case 'ig-save': {
-        var ig = {
-          handle: ($('#igHandle') || {}).value || '',
-          user_id: ($('#igUserId') || {}).value || '',
-          token: ($('#igToken') || {}).value || '',
-          note: ($('#igNote') || {}).value || '',
-          connected: false
-        };
+        var prevIg = (S.integration && S.integration.instagram) || {};
+        var nextIg = Object.assign({}, prevIg);
+        var hEl = $('#igHandle'); if (hEl) nextIg.handle = hEl.value || '';
+        var uEl = $('#igUserId'); if (uEl) nextIg.user_id = uEl.value || '';
+        var nEl = $('#igNote'); if (nEl) nextIg.note = nEl.value || '';
         try {
-          await B.api.saveIntegration(ig);
-          S.integration = { instagram: ig };
-          toast('인스타그램 설정을 저장했습니다. (실제 API 연동은 아직 꺼져 있습니다)', 'ok');
+          await B.api.saveIntegration(nextIg);
+          S.integration = { instagram: nextIg };
+          toast('계정 정보·메모를 저장했습니다.', 'ok');
           renderView();
         } catch (e) { toast(errText(e), 'error'); }
+        break;
+      }
+      case 'go-pending':
+        S.view = 'contents';
+        S.filter.pub = 'pending';
+        S.selected = {};
+        renderView();
+        window.scrollTo({ top: 0 });
+        break;
+      case 'select-pending': {
+        var pend = S.items.filter(function (x) { return x.sync_source === 'instagram' && !x.is_public; });
+        pend.forEach(function (x) { S.selected[x.id] = true; });
+        renderView();
+        if (pend.length) toast(pend.length + '건을 선택했습니다. 위의 [선택 공개]를 누르면 한 번에 공개됩니다.', 'ok');
         break;
       }
 
