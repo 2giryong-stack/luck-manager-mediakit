@@ -647,7 +647,7 @@
       ? '<span class="m-big">' + esc(badgeText) + '</span>'
       : (m.approx ? '<span class="m-approx">약</span>' : '') +
         '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
-        '<span class="m-unit">' + esc(m.unit) + '</span>';
+        '<span class="m-unit' + (/^[KMB]\+$/i.test(String(m.unit || '')) ? ' m-unit--compact' : '') + '">' + esc(m.unit) + '</span>';
     var meter = metricMeter(m, P.metrics);
     var meterHtml = meter
       ? '<div class="m-meter"><div class="m-meter-track"><span class="m-meter-fill" style="--w:' + meter.pct + '%"></span></div>' +

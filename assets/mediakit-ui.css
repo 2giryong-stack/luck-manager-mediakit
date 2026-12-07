@@ -139,10 +139,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .kpi-card-foot b{font-weight:650;color:var(--ink-2)}
 
 /* ---------- 02 성과 KPI ---------- */
-.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.metric{position:relative;display:flex;flex-direction:column;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow-xs);min-height:196px}
-.metric--primary{grid-column:span 2;border-top:2px solid var(--blue);padding-top:19px}
-.metric--sub{grid-column:span 1}
+.kpi-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.metric{position:relative;display:flex;flex-direction:column;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow-xs);min-height:176px}
+.metric--primary{grid-column:span 3;border-top:2px solid var(--blue);padding-top:19px}
+.metric--sub{grid-column:span 2}
 .m-top{display:flex;align-items:center;gap:10px;min-height:32px}
 .m-icon{width:32px;height:32px;border-radius:9px;background:var(--tint);color:var(--blue);display:grid;place-items:center;flex:none}
 .metric--primary .m-icon{background:var(--tint-2);color:var(--indigo)}
@@ -152,14 +152,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .m-big{font-variant-numeric:tabular-nums}
 .m-approx{margin-right:.1em;font-size:.36em;font-weight:700;letter-spacing:-.02em;color:var(--ink-2)}
 .m-unit{margin-left:.16em;font-size:.32em;font-weight:650;letter-spacing:-.02em;color:var(--ink-2)}
+.m-unit--compact{margin-left:.06em;font-size:.5em;font-weight:750;letter-spacing:-.03em;color:var(--ink)}
 .m-meaning{font-size:11.5px;line-height:1.55;color:var(--ink-3);letter-spacing:-.005em}
 .m-meter{margin-top:auto;display:grid;gap:6px}
 .m-meter-track{height:6px;border-radius:999px;background:var(--bg-2);overflow:hidden}
 .m-meter-fill{display:block;height:100%;width:0;border-radius:999px;background:var(--blue);transition:width 1.1s var(--ease)}
 .reveal.in .m-meter-fill{width:var(--w)}
+.reveal.in .gender-track .seg{width:var(--w)}
+.reveal.in .region-fill{width:var(--w)}
 .m-meter-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;letter-spacing:.01em;color:var(--ink-4)}
 .m-meter-label b{font-weight:750;color:var(--blue);font-variant-numeric:tabular-nums}
-.m-date{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink-4);letter-spacing:0;margin-top:auto}
+.m-date{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink-4);letter-spacing:0}
 .m-date svg{flex:none;opacity:.7}
 .m-note{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10.5px;color:var(--ink-4)}
 .chip{display:inline-flex;align-items:center;padding:3px 6px;border-radius:5px;background:var(--bg-2);color:var(--ink-2);font-size:9.5px;font-weight:700;letter-spacing:.06em;line-height:1.4}
@@ -261,7 +264,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 @keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .pf-cover{position:relative;aspect-ratio:4/5;background:var(--bg-2);border-bottom:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:14px}
 .pf-cover--reels{aspect-ratio:9/16}
-.pf-cover--empty{background:linear-gradient(180deg,#F8FAFC 0%,#F1F5F9 100%)}
+.pf-cover--empty{aspect-ratio:16/10;background:linear-gradient(180deg,#F8FAFC 0%,#F1F5F9 100%)}
 .pf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pf-cover .pf-idx{position:relative;font-size:clamp(26px,2.8vw,34px);font-weight:800;letter-spacing:-.06em;line-height:1;color:#CBD5E1;font-variant-numeric:tabular-nums}
 .pf-cover .pf-ph{position:relative;font-size:8.5px;font-weight:700;letter-spacing:.18em;color:var(--ink-4);text-transform:uppercase;line-height:1.6}
