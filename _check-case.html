@@ -92,21 +92,26 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .block-note{margin-top:18px;font-size:12.5px;line-height:1.7;color:var(--ink-3)}
 
 /* ---------- HERO ---------- */
-.hero{padding:clamp(104px,13vw,158px) 0 clamp(48px,6vw,76px);position:relative}
+.hero{padding:clamp(92px,10.5vw,132px) 0 clamp(38px,4.6vw,60px);position:relative}
 .hero .eyebrow{display:flex;align-items:center;gap:12px;font-size:10.5px;font-weight:600;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-2)}
 .hero .eyebrow::before{content:"";width:34px;height:1px;background:var(--ink)}
+.hero-followers{margin-top:clamp(24px,3.4vw,38px);font-size:clamp(15px,1.7vw,19px);font-weight:600;letter-spacing:-.02em;color:var(--ink-2)}
+.hero-followers b{font-weight:750;color:var(--ink);letter-spacing:-.03em}
 .hero-title{display:block}
-.hero-kicker{display:block;margin-top:clamp(30px,4.6vw,52px);font-size:clamp(15px,1.8vw,20px);font-weight:500;letter-spacing:-.02em;color:var(--ink-2)}
-.hero-number{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:.02em;margin-top:.12em;font-size:clamp(62px,13vw,176px);font-weight:750;letter-spacing:-.06em;line-height:.9}
-.hn-approx{align-self:baseline;margin-right:.28em;font-size:.22em;font-weight:600;letter-spacing:-.02em;color:var(--ink-2)}
+.hero-kicker{display:block;margin-top:7px;font-size:clamp(14px,1.6vw,18px);font-weight:500;letter-spacing:-.02em;color:var(--ink-2)}
+.hero-number{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:.02em;margin-top:.14em;font-size:clamp(58px,11.5vw,152px);font-weight:750;letter-spacing:-.06em;line-height:.9}
+.hn-approx{align-self:baseline;margin-right:.28em;font-size:.2em;font-weight:600;letter-spacing:-.02em;color:var(--ink-2)}
 .hn-num,.hn-wan{font-variant-numeric:tabular-nums}
-.hn-wan{margin-left:.05em;font-size:.52em;font-weight:700;letter-spacing:-.04em}
-.hn-unit{margin-left:.14em;font-size:.23em;font-weight:600;letter-spacing:-.03em;color:var(--ink-2);align-self:baseline}
-.hero-body{display:grid;grid-template-columns:1.15fr .85fr;gap:clamp(28px,4vw,64px);align-items:end;margin-top:clamp(32px,4.6vw,56px)}
-.hero-sub{font-size:clamp(17px,2vw,22px);font-weight:600;letter-spacing:-.03em;line-height:1.5}
-.hero-intro{margin-top:16px;font-size:14px;line-height:1.85;color:var(--ink-2);max-width:560px}
-.hero-actions{display:flex;flex-direction:column;gap:18px;align-items:flex-start}
+.hn-wan{margin-left:.05em;font-size:.5em;font-weight:700;letter-spacing:-.04em}
+.hn-unit{margin-left:.14em;font-size:.22em;font-weight:600;letter-spacing:-.03em;color:var(--ink-2);align-self:baseline}
+.hero-body{display:grid;grid-template-columns:1.15fr .85fr;gap:clamp(26px,4vw,64px);align-items:end;margin-top:clamp(24px,3.2vw,40px)}
+.hero-sub{font-size:clamp(16px,1.8vw,20px);font-weight:600;letter-spacing:-.03em;line-height:1.5}
+.hero-intro{margin-top:12px;font-size:13.5px;line-height:1.78;color:var(--ink-2);max-width:600px}
+.hero-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.hero-chip{font-size:10.5px;line-height:1.4;color:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--paper-2);letter-spacing:-.01em;white-space:nowrap}
+.hero-actions{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
 .hero-meta{font-size:11.5px;letter-spacing:.04em;color:var(--ink-3);line-height:1.7}
+.hero-jump{display:none}
 
 /* ---------- 02 성과 ---------- */
 .metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
@@ -127,7 +132,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .metric--primary .chip{border-color:rgba(255,255,255,.32)}
 .footnote{margin-top:22px;font-size:11.5px;line-height:1.85;color:var(--ink-3);letter-spacing:-.005em}
 
-/* ---------- 03 타깃 ---------- */
+/* ---------- 03 WHY ---------- */
+.why-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.why-item{background:var(--paper);padding:clamp(20px,2.6vw,34px);display:flex;flex-direction:column;gap:9px}
+.why-no{font-size:10px;font-weight:600;letter-spacing:.2em;color:var(--accent)}
+.why-title{font-size:clamp(15px,1.85vw,20px);font-weight:700;letter-spacing:-.03em;line-height:1.35}
+.why-stat{font-size:11.5px;font-weight:600;line-height:1.55;color:var(--ink);border-left:2px solid var(--accent);padding-left:10px}
+.why-desc{margin-top:auto;padding-top:6px;font-size:12.5px;line-height:1.72;color:var(--ink-2)}
+
+/* ---------- 04 타깃 ---------- */
 .age-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,4vw,56px);margin-bottom:clamp(44px,6vw,80px)}
 .age-block{border-top:1px solid var(--ink);padding-top:clamp(16px,2vw,22px)}
 .age-label{font-size:12.5px;font-weight:500;color:var(--ink-2)}
@@ -327,6 +340,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .plan ul{display:grid;gap:8px;margin-top:auto;padding-top:16px;border-top:1px solid var(--line-2)}
 .plan li{position:relative;padding-left:13px;font-size:12.5px;line-height:1.55;color:var(--ink-2)}
 .plan li::before{content:"";position:absolute;left:0;top:.68em;width:5px;height:1px;background:var(--accent)}
+.plan-fit{margin-top:2px;padding-top:12px;border-top:1px solid var(--line-2)}
+.plan-fit-label{font-size:9.5px;font-weight:600;letter-spacing:.16em;color:var(--accent);text-transform:uppercase}
+.plan-fit-title{margin-top:6px;font-size:12.5px;font-weight:650;letter-spacing:-.02em;line-height:1.5}
+.plan-fit ul{display:grid;gap:4px;margin-top:8px;padding-top:0;border-top:0}
+.plan-fit li{padding-left:11px;font-size:11.5px;line-height:1.55;color:var(--ink-3)}
+.plan-fit li::before{top:.66em;width:3px;height:3px;border-radius:50%;background:var(--ink-3)}
 .plan-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-top:22px;font-size:12px;color:var(--ink-3)}
 .link-arrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--ink);padding-bottom:3px}
 .extras{margin-top:clamp(40px,6vw,72px)}
@@ -371,11 +390,15 @@ a.info-value:hover{color:#F0B79F}
 /* ---------- 반응형 ---------- */
 @media (max-width:1020px){
   .pf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .nav{gap:16px}
-  .nav a{font-size:12.5px}
+  .nav{gap:12px}
+  .nav a{font-size:12px}
+  .brand-en{display:none}
 }
 @media (max-width:940px){
   .nav{display:none}
+  .hero-jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px}
+  .hero-jump a{font-size:11px;font-weight:600;letter-spacing:-.01em;color:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+  .hero-jump a:hover{border-color:var(--ink);color:var(--ink)}
   .hero-body{grid-template-columns:1fr;align-items:start}
   .hero-actions{flex-direction:row;flex-wrap:wrap;align-items:center;gap:16px}
   .content-top{grid-template-columns:1fr;gap:clamp(28px,5vw,44px)}
@@ -393,6 +416,7 @@ a.info-value:hover{color:#F0B79F}
   .format-preview{height:clamp(280px,52vw,420px)}
   .case{grid-template-columns:1fr}
   .case-media{border-right:0;border-bottom:1px solid var(--line);min-height:clamp(180px,46vw,260px)}
+  .why-grid{grid-template-columns:1fr}
 }
 @media (max-width:640px){
   .metric--primary,.metric--sub{grid-column:span 6}
@@ -400,7 +424,10 @@ a.info-value:hover{color:#F0B79F}
   .m-value{padding-top:18px}
   .age-grid{grid-template-columns:1fr;gap:24px}
   .age-value{font-size:clamp(38px,11vw,56px)}
-  .hero-number{font-size:clamp(56px,17vw,96px)}
+  .hero-number{font-size:clamp(54px,15.5vw,92px)}
+  .hero-followers{margin-top:20px}
+  .hero-chips{margin-top:14px}
+  .hero-chip{font-size:10px;padding:4px 9px}
   .gender-row{grid-template-columns:1fr;gap:6px;padding:12px 0 14px}
   .gender-track{height:38px}
   .extras-grid{grid-template-columns:1fr}
@@ -442,11 +469,12 @@ a.info-value:hover{color:#F0B79F}
     </a>
     <nav class="nav" aria-label="섹션 이동">
       <a href="#performance">채널 성과</a>
-      <a href="#audience">타깃 분석</a>
-      <a href="#content">콘텐츠</a>
+      <a href="#why">협업 이유</a>
+      <a href="#audience">타깃</a>
       <a href="#partners">브랜드</a>
+      <a href="#portfolio">업종 레퍼런스</a>
       <a href="#cases" id="navCases" hidden>케이스 스터디</a>
-      <a href="#portfolio">포트폴리오</a>
+      <a href="#content">콘텐츠</a>
       <a href="#service">광고 상품</a>
     </nav>
     <a class="btn btn--solid btn--sm" href="#contact">광고 협업 문의</a>
@@ -459,6 +487,7 @@ a.info-value:hover{color:#F0B79F}
   <section class="hero">
     <div class="wrap">
       <p class="eyebrow reveal" id="heroEyebrow"></p>
+      <p class="hero-followers reveal" id="heroFollowers"></p>
       <h1 class="hero-title reveal">
         <span class="hero-kicker" id="heroKicker"></span>
         <span class="hero-number" id="heroNumber"></span>
@@ -467,12 +496,19 @@ a.info-value:hover{color:#F0B79F}
         <div class="hero-copy reveal">
           <p class="hero-sub" id="heroSub"></p>
           <p class="hero-intro" id="heroIntro"></p>
+          <div class="hero-chips" id="heroChips"></div>
         </div>
         <div class="hero-actions reveal d1" id="heroActions">
           <div class="btn-row" id="heroCtas"></div>
           <p class="hero-meta" id="heroMeta"></p>
         </div>
       </div>
+      <nav class="hero-jump" aria-label="바로가기">
+        <a href="#performance">채널 성과</a>
+        <a href="#portfolio">업종 레퍼런스</a>
+        <a href="#service">광고 상품</a>
+        <a href="#contact">협업 문의</a>
+      </nav>
     </div>
   </section>
 
@@ -485,7 +521,15 @@ a.info-value:hover{color:#F0B79F}
     </div>
   </section>
 
-  <!-- ============ 03 AUDIENCE INSIGHT ============ -->
+  <!-- ============ 03 WHY BOKDAERI ============ -->
+  <section class="section" id="why">
+    <div class="wrap">
+      <header class="sec-head reveal" id="whyHead"></header>
+      <div class="why-grid reveal" id="whyGrid"></div>
+    </div>
+  </section>
+
+  <!-- ============ 04 AUDIENCE INSIGHT ============ -->
   <section class="section" id="audience">
     <div class="wrap">
       <header class="sec-head reveal" id="audHead"></header>
@@ -494,18 +538,6 @@ a.info-value:hover{color:#F0B79F}
       <div class="reveal" id="genderBlock"></div>
       <div class="region-grid reveal" id="regionGrid"></div>
       <p class="aud-note reveal" id="audNote"></p>
-    </div>
-  </section>
-
-  <!-- ============ 04 CONTENT PERFORMANCE ============ -->
-  <section class="section" id="content">
-    <div class="wrap">
-      <header class="sec-head reveal" id="contentHead"></header>
-      <div class="content-top">
-        <div class="reveal" id="donutArea"></div>
-        <div class="reveal d1" id="legendArea"></div>
-      </div>
-      <div class="formats reveal" id="formats"></div>
     </div>
   </section>
 
@@ -521,16 +553,7 @@ a.info-value:hover{color:#F0B79F}
     </div>
   </section>
 
-  <!-- ============ 06 CAMPAIGN CASE STUDY ============ -->
-  <section class="section" id="cases" hidden>
-    <div class="wrap">
-      <header class="sec-head reveal" id="caseHead"></header>
-      <div class="cases" id="caseList"></div>
-      <p class="block-note" id="caseNote"></p>
-    </div>
-  </section>
-
-  <!-- ============ 07 CONTENT PORTFOLIO ============ -->
+  <!-- ============ 06 INDUSTRY PORTFOLIO ============ -->
   <section class="section" id="portfolio">
     <div class="wrap">
       <header class="sec-head reveal" id="pfHead"></header>
@@ -549,7 +572,28 @@ a.info-value:hover{color:#F0B79F}
     </div>
   </section>
 
-  <!-- ============ 08 ADVERTISING SERVICE ============ -->
+  <!-- ============ 07 CAMPAIGN CASE STUDY ============ -->
+  <section class="section" id="cases" hidden>
+    <div class="wrap">
+      <header class="sec-head reveal" id="caseHead"></header>
+      <div class="cases" id="caseList"></div>
+      <p class="block-note" id="caseNote"></p>
+    </div>
+  </section>
+
+  <!-- ============ 08 CONTENT PERFORMANCE ============ -->
+  <section class="section" id="content">
+    <div class="wrap">
+      <header class="sec-head reveal" id="contentHead"></header>
+      <div class="content-top">
+        <div class="reveal" id="donutArea"></div>
+        <div class="reveal d1" id="legendArea"></div>
+      </div>
+      <div class="formats reveal" id="formats"></div>
+    </div>
+  </section>
+
+  <!-- ============ 09 ADVERTISING SERVICE ============ -->
   <section class="section" id="service">
     <div class="wrap">
       <header class="sec-head reveal" id="serviceHead"></header>
@@ -565,7 +609,7 @@ a.info-value:hover{color:#F0B79F}
     </div>
   </section>
 
-  <!-- ============ 09 CONTACT ============ -->
+  <!-- ============ 10 CONTACT ============ -->
   <section class="contact" id="contact">
     <div class="wrap">
       <header class="sec-head reveal" id="contactHead"></header>
@@ -594,7 +638,7 @@ a.info-value:hover{color:#F0B79F}
   </div>
 </div>
 
-<script src="data.js?v=20261207"></script>
+<script src="data.js?v=20261207b"></script>
 <script>
 /* 임시 검증용 — 실제 배포 데이터가 아닙니다. 검증 후 삭제됩니다. */
 (function () {
@@ -670,6 +714,24 @@ a.info-value:hover{color:#F0B79F}
       (sub ? '<p class="sec-sub">' + esc(sub) + '</p>' : '');
   }
 
+  /* 섹션 번호 — 케이스 스터디가 비공개(enabled:false)면 이후 번호를 한 칸 당깁니다 */
+  var NUM = (function () {
+    var CSx = D.caseStudies;
+    var caseOn = !!(CSx && CSx.enabled && CSx.items && CSx.items.length);
+    var n = 2, m = {};
+    m.perf = n++;
+    m.why = n++;
+    m.audience = n++;
+    m.partners = n++;
+    m.portfolio = n++;
+    if (caseOn) m.cases = n++;
+    m.content = n++;
+    m.service = n++;
+    m.contact = n++;
+    return m;
+  })();
+  function no(k) { return String(NUM[k]).padStart(2, '0'); }
+
   /* ---------- 등장 애니메이션(섹션 렌더 전에 먼저 걸어 둡니다) ---------- */
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var reveals = document.querySelectorAll('.reveal');
@@ -695,6 +757,10 @@ a.info-value:hover{color:#F0B79F}
     '<span class="hn-unit">' + esc(t.suffix) + '</span>';
   $('#heroSub').textContent = h.subcopy;
   $('#heroIntro').textContent = h.intro;
+  if (h.followers) $('#heroFollowers').innerHTML = esc(h.followers.label) + ' <b>' + esc(h.followers.display) + '</b>';
+  $('#heroChips').innerHTML = (h.chips || []).map(function (c) {
+    return '<span class="hero-chip">' + esc(c) + '</span>';
+  }).join('');
   $('#heroCtas').innerHTML = h.ctas.map(function (c) {
     return '<a class="btn btn--' + esc(c.style) + '" href="' + esc(c.href) + '">' + esc(c.label) + '</a>';
   }).join('');
@@ -702,7 +768,7 @@ a.info-value:hover{color:#F0B79F}
 
   /* ---------- 02 PERFORMANCE ---------- */
   var P = D.performance;
-  $('#perfHead').innerHTML = secHead('02', P.label, P.kicker, P.title);
+  $('#perfHead').innerHTML = secHead(no('perf'), P.label, P.kicker, P.title, P.sub);
   $('#metrics').innerHTML = P.metrics.map(function (m) {
     var primary = m.level === 'primary';
     var badge = m.badge ? '<span class="chip">' + esc(m.badge) + '</span>' : '';
@@ -717,9 +783,21 @@ a.info-value:hover{color:#F0B79F}
   }).join('');
   $('#perfNote').textContent = P.footnote;
 
+  /* ---------- 03 WHY ---------- */
+  var W = D.why;
+  $('#whyHead').innerHTML = secHead(no('why'), W.label, W.kicker, W.title, W.sub);
+  $('#whyGrid').innerHTML = W.items.map(function (w) {
+    return '<article class="why-item">' +
+      '<p class="why-no">' + esc(w.no) + '</p>' +
+      '<h3 class="why-title">' + esc(w.title) + '</h3>' +
+      (w.stat ? '<p class="why-stat">' + esc(w.stat) + '</p>' : '') +
+      '<p class="why-desc">' + esc(w.desc) + '</p>' +
+      '</article>';
+  }).join('');
+
   /* ---------- 03 AUDIENCE ---------- */
   var A = D.audience;
-  $('#audHead').innerHTML = secHead('03', A.label, A.kicker, A.title);
+  $('#audHead').innerHTML = secHead(no('audience'), A.label, A.kicker, A.title, A.sub);
   $('#ageGrid').innerHTML = A.ageHighlights.map(function (a) {
     var m = String(a.value).match(/^(\d+[~\-\u2013]\d+)(.*)$/);
     var num = m ? m[1] : a.value, tail = m ? m[2] : '';
@@ -758,7 +836,7 @@ a.info-value:hover{color:#F0B79F}
 
   /* ---------- 04 CONTENT ---------- */
   var C = D.content, V = C.views;
-  $('#contentHead').innerHTML = secHead('04', C.label, C.kicker, C.title);
+  $('#contentHead').innerHTML = secHead(no('content'), C.label, C.kicker, C.title, C.sub);
 
   var offset = 0;
   var segs = V.items.map(function (it) {
@@ -797,7 +875,7 @@ a.info-value:hover{color:#F0B79F}
 
   /* ---------- 05 PARTNERS ---------- */
   var B = D.partners;
-  $('#partnerHead').innerHTML = secHead('05', B.label, B.kicker, B.title);
+  $('#partnerHead').innerHTML = secHead(no('partners'), B.label, B.kicker, B.title, B.sub);
   $('#partnerLegend').innerHTML = B.badges.map(function (b) {
     return '<span class="p-badge' + (b.key === 'paid' ? ' p-badge--paid' : '') + '"><span class="dot"></span>' + esc(b.label) + '</span>';
   }).join('');
@@ -853,7 +931,7 @@ a.info-value:hover{color:#F0B79F}
     }
     section.hidden = false;
     if (nav) nav.hidden = false;
-    $('#caseHead').innerHTML = secHead('06', CS.label, CS.kicker, CS.title);
+    $('#caseHead').innerHTML = secHead(no('cases'), CS.label, CS.kicker, CS.title, CS.sub);
     $('#caseNote').textContent = CS.note || '';
 
     function caseMetric(label, key, unit, m) {
@@ -915,7 +993,7 @@ a.info-value:hover{color:#F0B79F}
   (PF.categories || []).forEach(function (c) { catByKey[c.key] = c; catByLabel[c.label] = c; });
   PF.items.forEach(function (it) { if (!Array.isArray(it.categories)) it.categories = it.categories ? [it.categories] : []; });
 
-  var state = { cat: 'all', type: 'all', paid: false, sort: 'recommended' };
+  var state = { cat: 'all', type: 'all', paid: false, sort: 'recommended', item: null };
 
   function parseState() {
     var p = new URLSearchParams(window.location.search);
@@ -930,6 +1008,8 @@ a.info-value:hover{color:#F0B79F}
     if (p.get('paid') === '1') state.paid = true;
     var sort = p.get('sort');
     if ((PF.sorts || []).some(function (s) { return s.key === sort; })) state.sort = sort;
+    var item = p.get('item');
+    if (item) state.item = item;
   }
 
   function queryString() {
@@ -938,6 +1018,7 @@ a.info-value:hover{color:#F0B79F}
     if (state.type !== 'all') p.set('type', state.type);
     if (state.paid) p.set('paid', '1');
     if (state.sort !== 'recommended') p.set('sort', state.sort);
+    if (state.item) p.set('item', state.item);
     return p.toString();
   }
   function syncURL() {
@@ -948,6 +1029,15 @@ a.info-value:hover{color:#F0B79F}
   function currentURL() {
     var qs = queryString();
     return window.location.origin + window.location.pathname + (qs ? '?' + qs : '');
+  }
+  function shareURL(id) {
+    var p = new URLSearchParams();
+    if (state.cat !== 'all') p.set('cat', state.cat);
+    if (state.type !== 'all') p.set('type', state.type);
+    if (state.paid) p.set('paid', '1');
+    if (state.sort !== 'recommended') p.set('sort', state.sort);
+    p.set('item', id);
+    return window.location.origin + window.location.pathname + '?' + p.toString() + '#portfolio';
   }
 
   function viewCount(it) {
@@ -985,7 +1075,7 @@ a.info-value:hover{color:#F0B79F}
     return true;
   }
 
-  $('#pfHead').innerHTML = secHead('07', PF.label, PF.kicker, PF.title);
+  $('#pfHead').innerHTML = secHead(no('portfolio'), PF.label, PF.kicker, PF.title, PF.sub);
   $('#pfNote').textContent = PF.note;
   $('#pfPaidLabel').textContent = PF.paidFilterLabel;
   copyBtn.innerHTML = copyIcon() + '<span id="pfCopyLabel">' + esc(PF.copyLabel) + '</span>';
@@ -1093,6 +1183,7 @@ a.info-value:hover{color:#F0B79F}
     }
     html += '<div class="pm-foot">' +
       (hasValue(it.link) ? '<a class="btn btn--solid btn--sm" href="' + esc(it.link) + '" target="_blank" rel="noopener">인스타그램에서 보기 ' + arrow() + '</a>' : '') +
+      (hasValue(it.id) ? '<button class="btn btn--ghost btn--sm" type="button" data-share="' + esc(it.id) + '">' + esc(PF.shareLabel || '이 콘텐츠 링크 복사') + '</button>' : '') +
       '<a class="btn btn--ghost btn--sm" href="#contact" data-close>광고 협업 문의 ' + arrow() + '</a>' +
       '</div>';
     html += '</div>';
@@ -1106,6 +1197,10 @@ a.info-value:hover{color:#F0B79F}
     modal.hidden = false;
     document.body.style.overflow = 'hidden';
     if (modalCard) modalCard.scrollTop = 0;
+    if (hasValue(it.id)) {
+      state.item = it.id;
+      syncURL();
+    }
     var x = $('.modal-x', modal);
     if (x) x.focus();
   }
@@ -1113,11 +1208,24 @@ a.info-value:hover{color:#F0B79F}
     if (modal.hidden) return;
     modal.hidden = true;
     document.body.style.overflow = '';
+    state.item = null;
+    syncURL();
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
 
   modal.addEventListener('click', function (e) {
     if (e.target.closest('[data-close]')) closeModal();
+  });
+  pmBody.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-share]');
+    if (!btn) return;
+    copyText(shareURL(btn.getAttribute('data-share')), function () {
+      var label = PF.sharedLabel || '링크 복사됨';
+      btn.textContent = label;
+      window.setTimeout(function () {
+        btn.textContent = PF.shareLabel || '이 콘텐츠 링크 복사';
+      }, 1800);
+    });
   });
   document.addEventListener('keydown', function (e) {
     if (modal.hidden) return;
@@ -1186,36 +1294,53 @@ a.info-value:hover{color:#F0B79F}
     try { document.execCommand('copy'); } catch (err) {}
     document.body.removeChild(ta);
   }
+  function copyText(text, done) {
+    done = done || function () {};
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { copyFallback(text); done(); });
+    } else {
+      copyFallback(text);
+      done();
+    }
+  }
   copyBtn.addEventListener('click', function () {
     var label = $('#pfCopyLabel');
-    var done = function () {
+    copyText(currentURL(), function () {
       copyBtn.classList.add('is-done');
       if (label) label.textContent = PF.copiedLabel || 'URL 복사됨';
       window.setTimeout(function () {
         copyBtn.classList.remove('is-done');
         if (label) label.textContent = PF.copyLabel;
       }, 1800);
-    };
-    var url = currentURL();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(done, function () { copyFallback(url); done(); });
-    } else {
-      copyFallback(url);
-      done();
-    }
+    });
   });
 
   parseState();
   renderPF();
   syncURL();
+  if (state.item) {
+    var deepItem = null;
+    PF.items.forEach(function (x) { if (x.id === state.item) deepItem = x; });
+    if (deepItem) {
+      var pfSection = document.getElementById('portfolio');
+      if (pfSection) pfSection.scrollIntoView({ block: 'start' });
+      openModal(deepItem);
+    }
+  }
 
   /* ---------- 07 SERVICE ---------- */
   var S = D.service;
-  $('#serviceHead').innerHTML = secHead('08', S.label, S.kicker, S.title);
+  $('#serviceHead').innerHTML = secHead(no('service'), S.label, S.kicker, S.title, S.sub);
   $('#plans').innerHTML = S.plans.map(function (p) {
+    var fit = p.fit
+      ? '<div class="plan-fit"><p class="plan-fit-label">이런 캠페인에 추천</p>' +
+          '<p class="plan-fit-title">' + esc(p.fit) + '</p>' +
+          (p.fitFor && p.fitFor.length ? '<ul>' + p.fitFor.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '') +
+        '</div>'
+      : '';
     return '<article class="plan"><p class="plan-no">' + esc(p.no) + '</p>' +
       '<div><h3 class="plan-en">' + esc(p.en) + '</h3><p class="plan-ko">' + esc(p.ko) + '</p></div>' +
-      '<p class="plan-desc">' + esc(p.desc) + '</p>' +
+      '<p class="plan-desc">' + esc(p.desc) + '</p>' + fit +
       '<ul>' + p.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></article>';
   }).join('');
   $('#planNote').textContent = S.note;
@@ -1229,7 +1354,7 @@ a.info-value:hover{color:#F0B79F}
   /* ---------- 08 CONTACT ---------- */
   var K = D.contact;
   $('#contactHead').innerHTML =
-    '<p class="sec-label"><span class="idx">09</span><span class="bar"></span><span>' + esc(K.label) + ' | ' + esc(K.kicker) + '</span></p>';
+    '<p class="sec-label"><span class="idx">' + no('contact') + '</span><span class="bar"></span><span>' + esc(K.label) + ' | ' + esc(K.kicker) + '</span></p>';
   $('#contactTitle').textContent = K.headline;
   $('#contactBody').textContent = K.body;
   $('#contactInfo').innerHTML =

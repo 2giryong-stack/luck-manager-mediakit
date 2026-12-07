@@ -47,7 +47,7 @@
 - `type`: `"press"`(일반 취재) · `"paid"`(유료 광고 협업) · `""`(배지 없음)
 - 배열이 비어 있으면 `emptySlots` 개수의 로고 슬롯이 표시됩니다.
 
-### 6. 콘텐츠 포트폴리오
+### 6. 업종별 콘텐츠 포트폴리오 (INDUSTRY PORTFOLIO)
 `portfolio.categories` 의 업종 카테고리(`key` / `label`)를 추가·수정·삭제하면
 필터 버튼과 URL 파라미터(`?cat=key`)가 그대로 따라갑니다.
 
@@ -55,6 +55,7 @@
 
 ```js
 {
+  id: "spao-naruto",             // 콘텐츠 링크 공유 주소(?item=spao-naruto)
   title: "콘텐츠 제목",
   type: "reels",                 // "reels" | "cardnews" | "" (미지정)
   categories: ["캐릭터·IP", "패션·라이프스타일"],  // 업종 카테고리 label, 복수 지정
@@ -75,6 +76,7 @@
 - `portfolio.visibleMetrics` 배열에서 key를 빼면 해당 성과 지표가 모달에서 숨겨집니다.
 - 상세 모달에 보이는 모든 값이 비어 있으면 "상세 성과 데이터 연동 예정" 안내가 표시됩니다.
 - 카드 클릭 시 상세 모달이 열리고, `link`가 있을 때만 인스타그램 게시물 이동 버튼이 나옵니다.
+- 모달의 **이 콘텐츠 링크 복사** 버튼은 해당 콘텐츠가 바로 열리는 주소(`?item=id#portfolio`)를 복사합니다.
 - 업종·형식·유료 필터와 정렬 선택은 URL(`?cat=...&type=...&paid=1&sort=...`)에 자동 반영되며, 상단 **현재 필터 URL 복사** 버튼으로 광고주에게 그대로 보낼 수 있습니다.
 
 ### 7. 광고 캠페인 사례 (CAMPAIGN CASE STUDY)
@@ -96,8 +98,15 @@
 ```
 
 ### 8. 광고 상품 · 문의
-`service.plans`, `service.extras`, `contact`에서 문구와 링크를 관리합니다.
+`service.plans`의 각 상품에는 `fit`(이런 캠페인에 추천 — 한 줄)과 `fitFor`(추천 캠페인 예시 3개)를 적습니다.
+문구와 링크는 `service.plans`, `service.extras`, `contact`에서 관리합니다.
 **광고 단가는 이 페이지에 표기하지 않습니다.** (`service.note` 문구로 별도 문의를 안내)
+
+### 9. HERO · WHY · 섹션 번호
+- `hero.followers` — 숫자 앞에 놓이는 팔로워 라인 (`팔로워 1만,`)
+- `hero.chips` — HERO 보조 지표 칩 배열 (월평균·90일 도달·서울 비중·핵심 연령)
+- `why.items` — WHY BOKDAERI 경쟁력 4개 (`no`·`title`·`stat`·`desc`)
+- 섹션 번호는 화면에 그려지는 순서대로 자동 부여됩니다. `caseStudies.enabled`가 `false`면 케이스 스터디 섹션이 빠지고 뒤 번호가 한 칸씩 당겨집니다.
 
 ## 배포
 

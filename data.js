@@ -20,14 +20,22 @@ window.MEDIAKIT = {
 
   /* ---------- 01. HERO ---------- */
   hero: {
-    kicker: "최근 6개월간 누적 조회수",
+    followers: { label: "팔로워", display: "1만," },
+    kicker: "최근 6개월 누적 조회수",
     total: { approx: true, value: 1530, decimals: 0, wan: "만", suffix: "회 달성" },
-    subcopy: "트렌드를 발견하고, 브랜드와 소비자를 연결합니다.",
+    subcopy: "팔로워를 넘어, 새로운 소비자에게 브랜드를 알립니다.",
     intro:
-      "복대리 탐방은 팝업스토어, 전시, 브랜드 캠페인 및 라이프스타일 트렌드를 소개하는 SNS 전문 미디어입니다. 릴스와 카드뉴스를 통해 브랜드의 새로운 소식을 전달하고, 소비자의 관심과 방문을 유도하는 콘텐츠를 제작합니다.",
+      "팝업스토어·전시·브랜드 캠페인 전문 SNS 미디어. 오픈 전 사전 홍보부터 현장 방문 콘텐츠까지, 브랜드의 캠페인에 맞춘 콘텐츠를 제작합니다.",
+    /* 보조 지표 — 짧은 칩 한 줄 */
+    chips: [
+      "월평균 약 255만 회",
+      "최근 90일 도달 349.8만",
+      "서울 팔로워 52.2%",
+      "핵심 25~34세"
+    ],
     ctas: [
       { label: "광고 협업 문의", href: "#contact", style: "solid" },
-      { label: "콘텐츠 포트폴리오", href: "#portfolio", style: "ghost" }
+      { label: "실제 성과 확인", href: "#performance", style: "ghost" }
     ]
   },
 
@@ -35,7 +43,8 @@ window.MEDIAKIT = {
   performance: {
     label: "CHANNEL PERFORMANCE",
     kicker: "채널 영향력",
-    title: "데이터로 증명하는 미디어 영향력",
+    title: "팔로워 규모를 넘어서는 콘텐츠 영향력",
+    sub: "최근 6개월 누적 조회수 약 1,530만 회 · 월평균 약 255만 회. 팔로워 규모 이상의 도달을 기록하고 있습니다.",
     metrics: [
       {
         label: "최근 6개월 누적 조회수",
@@ -85,11 +94,46 @@ window.MEDIAKIT = {
       "최근 6개월: 2026.06.11~2026.12.07 (180일) · 최근 90일: 2026.09.09~2026.12.07 · 출처: Instagram Insights · 기준일: 2026.12.07"
   },
 
-  /* ---------- 03. AUDIENCE INSIGHT ---------- */
+  /* ---------- 03. WHY BOKDAERI ---------- */
+  why: {
+    label: "WHY BOKDAERI",
+    kicker: "협업해야 하는 이유",
+    title: "WHY BOKDAERI MEDIA?",
+    sub: "브랜드 캠페인을 맡기기 전에 확인해야 할 네 가지를 정리했습니다.",
+    items: [
+      {
+        no: "01",
+        title: "팔로워를 넘어서는 콘텐츠 확산",
+        stat: "월평균 약 255만 회 · 90일 도달 349.8만",
+        desc: "팔로워 약 1만 규모 대비 월평균 약 255만 회 조회를 기록했습니다. 최근 90일 도달 계정 349.8만으로 기존 팔로워 밖의 신규 소비자에게 브랜드를 알릴 수 있습니다."
+      },
+      {
+        no: "02",
+        title: "서울 중심의 소비자 타깃",
+        stat: "서울 팔로워 52.2% · 핵심 25~34세",
+        desc: "서울 팔로워 비중 52.2%, 핵심 소비자 연령은 25~34세입니다. 서울 팝업스토어와 오프라인 브랜드 행사 홍보에 적합한 타깃입니다."
+      },
+      {
+        no: "03",
+        title: "팝업스토어·전시 전문 콘텐츠",
+        stat: "공간 · 제품 · 체험 중심 콘텐츠",
+        desc: "공간과 제품, 체험 요소를 담고 방문에 필요한 핵심 정보를 함께 전달하는 콘텐츠를 기획·제작합니다."
+      },
+      {
+        no: "04",
+        title: "사전 홍보부터 현장 홍보까지",
+        stat: "카드뉴스(오픈 전) + 릴스(현장)",
+        desc: "오픈 전 카드뉴스와 현장 방문 릴스를 하나의 캠페인으로 운영해, 일정에 맞춰 단계적으로 홍보할 수 있습니다."
+      }
+    ]
+  },
+
+  /* ---------- 04. AUDIENCE INSIGHT ---------- */
   audience: {
     label: "AUDIENCE INSIGHT",
     kicker: "소비자 타깃 분석",
-    title: "서울 중심의 2030 소비자에게 도달하는 미디어",
+    title: "서울 팝업스토어와 브랜드 행사에 적합한 소비자 타깃",
+    sub: "서울 중심, 25~34세 핵심 소비자. 팝업과 오프라인 행사에 맞춘 타깃입니다.",
     ageHighlights: [
       { label: "핵심 소비자 연령층", value: "25~34세" },
       { label: "주요 콘텐츠 반응 연령층", value: "18~34세" }
@@ -139,58 +183,12 @@ window.MEDIAKIT = {
     note: "팝업스토어·오프라인 행사 홍보에 적합한 서울 중심의 2030 타깃입니다."
   },
 
-  /* ---------- 04. CONTENT PERFORMANCE ---------- */
-  content: {
-    label: "CONTENT PERFORMANCE",
-    kicker: "콘텐츠 경쟁력",
-    title: "릴스와 카드뉴스를 활용한 멀티포맷 미디어",
-    views: {
-      /* 집계 기간이 확정되면 아래 period에 입력하세요. 비어 있으면 화면에 표시되지 않습니다. */
-      period: "",
-      totalLabel: "합계",
-      totalDisplay: "약 250만 회",
-      items: [
-        { key: "reels", label: "릴스", value: 150, share: 60, display: "약 150만 회" },
-        { key: "cardnews", label: "카드뉴스", value: 100, share: 40, display: "약 100만 회" }
-      ]
-    },
-    formats: [
-      {
-        key: "reels",
-        en: "REELS",
-        ko: "현장 경험을 전달하는 숏폼 콘텐츠",
-        ratio: "9:16",
-        bullets: [
-          "현장을 직접 방문해 촬영·편집까지 진행",
-          "9:16 세로형 숏폼 포맷",
-          "공간·체험·분위기를 담은 현장감 중심 구성",
-          "저장과 공유를 유도하는 첫 장면 설계"
-        ],
-        image: "",
-        imageAlt: "릴스 콘텐츠 이미지"
-      },
-      {
-        key: "cardnews",
-        en: "CARD NEWS",
-        ko: "브랜드 소식을 전달하는 정보형 콘텐츠",
-        ratio: "4:5",
-        bullets: [
-          "4:5 카드뉴스 포맷",
-          "브랜드·팝업 정보를 한눈에 정리",
-          "오픈 일정·위치·혜택 등 핵심 정보 전달",
-          "피드와 스토리에 동시 노출"
-        ],
-        image: "",
-        imageAlt: "카드뉴스 콘텐츠 이미지"
-      }
-    ]
-  },
-
   /* ---------- 05. BRAND PARTNERS ---------- */
   partners: {
     label: "BRAND PARTNERS",
     kicker: "브랜드 협업 레퍼런스",
-    title: "다양한 브랜드와 함께합니다.",
+    title: "실제 브랜드 협업으로 증명하는 콘텐츠 제작 경험",
+    sub: "일반 취재와 유료 광고 협업을 구분해 표기합니다.",
     /* 배지 구분: type: "press"(일반 취재) | "paid"(유료 광고 협업) | "" */
     badges: [
       { key: "press", label: "일반 취재" },
@@ -204,37 +202,12 @@ window.MEDIAKIT = {
     brands: []
   },
 
-  /* ---------- 06. CAMPAIGN CASE STUDY ----------
-     실제 성과 데이터가 등록되기 전까지는 enabled: false 로 두어
-     공개 화면에서 섹션 전체가 보이지 않습니다.
-     사례를 등록하려면 enabled: true 로 바꾸고 items 를 채우세요.
-     사례 예시:
-     {
-       brand: "브랜드명",
-       campaign: "캠페인명",
-       thumb: "images/case-01.jpg",        // 실제 콘텐츠 이미지
-       objective: "광고 캠페인 목적",
-       work: "콘텐츠 기획 및 진행 방식",
-       metrics: { views: null, reach: null, saves: null, shares: null },  // 확인된 값만 입력
-       other: "기타 주요 성과",             // 비우면 숨김
-       collectedAt: "2026.00.00",          // 성과 집계 기준일
-       link: "https://www.instagram.com/p/..."  // 실제 콘텐츠 링크
-     }
-     ------------------------------------------------------------ */
-  caseStudies: {
-    enabled: false,
-    label: "CAMPAIGN CASE STUDY",
-    kicker: "광고 캠페인 성공 사례",
-    title: "브랜드 캠페인은 이렇게 성과로 이어집니다.",
-    note: "확인된 캠페인 성과가 정리되는 대로 순차 공개됩니다.",
-    items: []
-  },
-
-  /* ---------- 07. CONTENT PORTFOLIO ---------- */
+  /* ---------- 06. INDUSTRY PORTFOLIO ---------- */
   portfolio: {
-    label: "CONTENT PORTFOLIO",
-    kicker: "콘텐츠 포트폴리오",
-    title: "트렌드를 콘텐츠로 만듭니다.",
+    label: "INDUSTRY PORTFOLIO",
+    kicker: "업종별 콘텐츠 레퍼런스",
+    title: "업종별 콘텐츠 제작 경험과 실제 성과",
+    sub: "업종 카테고리로 필터해 원하는 캠페인 레퍼런스를 확인하고, 필터 링크 그대로 광고주·대행사에 공유할 수 있습니다.",
 
     /* 업종 카테고리 — key 는 URL(?cat=key)에, label 은 화면과 콘텐츠에 씁니다.
        배열에서 항목을 추가·수정·삭제하면 필터가 그대로 따라갑니다. */
@@ -287,8 +260,11 @@ window.MEDIAKIT = {
     /* 상세 모달 상단 고정 안내 문구(모든 상세 값이 비어 있을 때) */
     emptyDetailNote: "상세 성과 데이터 연동 예정",
     emptyDetailDesc: "콘텐츠별 조회수·도달·저장 등 성과 지표가 정리되는 대로 업데이트됩니다.",
+    shareLabel: "이 콘텐츠 링크 복사",
+    sharedLabel: "링크 복사됨",
 
-    /* type: "reels" | "cardnews" | "" (미지정)
+    /* id: 콘텐츠 링크 공유용 주소(?item=id)에 쓰는 고유 값
+       type: "reels" | "cardnews" | "" (미지정)
        categories: 업종 카테고리 label 배열 (복수 지정 가능)
        collab: "paid" | "press" | "" (확인된 경우에만 입력)
        priority: 숫자가 클수록 먼저 노출 (대표 추천순)
@@ -298,6 +274,7 @@ window.MEDIAKIT = {
        metrics: 확인된 성과만 숫자로 입력, 모르는 값은 null */
     items: [
       {
+        id: "aliexpress-popup",
         title: "알리익스프레스 팝업스토어",
         type: "",
         categories: ["유통·테크"],
@@ -312,6 +289,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "t1-popup",
         title: "T1 팝업스토어",
         type: "",
         categories: ["게임·이스포츠"],
@@ -326,6 +304,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "caribbean-bay-myeonjakgwi",
         title: "캐리비안 베이 × 먼작귀",
         type: "",
         categories: ["캐릭터·IP", "여행·레저"],
@@ -340,6 +319,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "miniso-chiikawa",
         title: "미니소 × 치이카와",
         type: "",
         categories: ["캐릭터·IP", "패션·라이프스타일"],
@@ -354,6 +334,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "denim-tears-dosan",
         title: "데님 티어스 도산 팝업",
         type: "",
         categories: ["뷰티·코스메틱", "패션·라이프스타일"],
@@ -368,6 +349,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "sanrio-popup",
         title: "산리오 팝업스토어",
         type: "",
         categories: ["캐릭터·IP"],
@@ -382,6 +364,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "spao-naruto",
         title: "스파오 × 나루토",
         type: "",
         categories: ["패션·라이프스타일", "캐릭터·IP"],
@@ -396,6 +379,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "attack-on-titan-popup",
         title: "진격의 거인 팝업스토어",
         type: "",
         categories: ["캐릭터·IP", "전시·문화"],
@@ -410,6 +394,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "jjanggu-bakery",
         title: "짱구 베이커리",
         type: "",
         categories: ["캐릭터·IP", "F&B"],
@@ -424,6 +409,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "kakao-friends-mickey",
         title: "카카오프렌즈 × 미키",
         type: "",
         categories: ["캐릭터·IP"],
@@ -438,6 +424,7 @@ window.MEDIAKIT = {
         metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
       },
       {
+        id: "tim-hortons",
         title: "팀홀튼",
         type: "",
         categories: ["F&B"],
@@ -454,17 +441,95 @@ window.MEDIAKIT = {
     ]
   },
 
-  /* ---------- 08. ADVERTISING SERVICE ---------- */
+  /* ---------- 07. CAMPAIGN CASE STUDY ----------
+     실제 성과 데이터가 등록되기 전까지는 enabled: false 로 두어
+     공개 화면에서 섹션 전체가 보이지 않습니다.
+     사례를 등록하려면 enabled: true 로 바꾸고 items 를 채우세요.
+     사례 예시:
+     {
+       brand: "브랜드명",
+       campaign: "캠페인명",
+       thumb: "images/case-01.jpg",        // 실제 콘텐츠 이미지
+       objective: "광고 캠페인 목적",
+       work: "콘텐츠 기획 및 진행 방식",
+       metrics: { views: null, reach: null, saves: null, shares: null },  // 확인된 값만 입력
+       other: "기타 주요 성과",             // 비우면 숨김
+       collectedAt: "2026.00.00",          // 성과 집계 기준일
+       link: "https://www.instagram.com/p/..."  // 실제 콘텐츠 링크
+     }
+     ------------------------------------------------------------ */
+  caseStudies: {
+    enabled: false,
+    label: "CAMPAIGN CASE STUDY",
+    kicker: "광고 캠페인 성공 사례",
+    title: "브랜드 캠페인은 이렇게 성과로 이어집니다.",
+    sub: "확인된 캠페인 성과만 정리해 공개합니다.",
+    note: "실제 캠페인 성과가 정리되는 대로 순차 공개됩니다.",
+    items: []
+  },
+
+  /* ---------- 08. CONTENT PERFORMANCE ---------- */
+  content: {
+    label: "CONTENT PERFORMANCE",
+    kicker: "콘텐츠 경쟁력",
+    title: "오픈 전부터 현장까지, 캠페인 단계별 콘텐츠 홍보",
+    sub: "오픈 전 카드뉴스, 현장 릴스. 캠페인 단계에 맞춰 두 포맷을 운영합니다.",
+    views: {
+      /* 집계 기간이 확정되면 아래 period에 입력하세요. 비어 있으면 화면에 표시되지 않습니다. */
+      period: "",
+      totalLabel: "합계",
+      totalDisplay: "약 250만 회",
+      items: [
+        { key: "reels", label: "릴스", value: 150, share: 60, display: "약 150만 회" },
+        { key: "cardnews", label: "카드뉴스", value: 100, share: 40, display: "약 100만 회" }
+      ]
+    },
+    formats: [
+      {
+        key: "reels",
+        en: "REELS",
+        ko: "현장 경험을 전달하는 숏폼 콘텐츠",
+        ratio: "9:16",
+        bullets: [
+          "현장을 직접 방문해 촬영·편집까지 진행",
+          "9:16 세로형 숏폼 포맷",
+          "공간·체험·분위기를 담은 현장감 중심 구성",
+          "저장과 공유를 유도하는 첫 장면 설계"
+        ],
+        image: "",
+        imageAlt: "릴스 콘텐츠 이미지"
+      },
+      {
+        key: "cardnews",
+        en: "CARD NEWS",
+        ko: "브랜드 소식을 전달하는 정보형 콘텐츠",
+        ratio: "4:5",
+        bullets: [
+          "4:5 카드뉴스 포맷",
+          "브랜드·팝업 정보를 한눈에 정리",
+          "오픈 일정·위치·혜택 등 핵심 정보 전달",
+          "피드와 스토리에 동시 노출"
+        ],
+        image: "",
+        imageAlt: "카드뉴스 콘텐츠 이미지"
+      }
+    ]
+  },
+
+  /* ---------- 09. ADVERTISING SERVICE ---------- */
   service: {
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
-    title: "브랜드의 캠페인에 맞춘 콘텐츠 솔루션",
+    title: "캠페인 목적에 따라 선택하는 광고 솔루션",
+    sub: "캠페인 목적에 맞는 상품을 선택하고, 필요에 따라 조합할 수 있습니다.",
     plans: [
       {
         no: "01",
         en: "CARD NEWS",
         ko: "사전 홍보형 카드뉴스",
         desc: "오픈 전, 브랜드의 소식과 방문 포인트를 정리해 전달합니다.",
+        fit: "행사 오픈 전 브랜드 소식을 알리고 싶을 때",
+        fitFor: ["팝업 사전 홍보", "신제품·컬래버 출시", "행사 일정 및 주요 혜택 전달"],
         bullets: [
           "팝업·행사 오픈 전 사전 홍보",
           "4:5 카드뉴스 제작",
@@ -477,6 +542,8 @@ window.MEDIAKIT = {
         en: "REELS",
         ko: "현장 방문형 릴스",
         desc: "현장을 직접 방문해 공간과 경험을 영상으로 담아냅니다.",
+        fit: "현장 경험을 보여주고 방문 관심을 높이고 싶을 때",
+        fitFor: ["팝업 현장 소개", "공간·체험 요소 전달", "제품·브랜드 경험 중심 영상 제작"],
         bullets: [
           "현장 방문 후 촬영·편집",
           "9:16 세로형 릴스 제작",
@@ -489,6 +556,8 @@ window.MEDIAKIT = {
         en: "INTEGRATED CAMPAIGN",
         ko: "릴스 + 카드뉴스 통합 홍보",
         desc: "사전 홍보와 현장 콘텐츠를 하나의 캠페인으로 운영합니다.",
+        fit: "오픈 전후로 단계적인 홍보를 진행하고 싶을 때",
+        fitFor: ["카드뉴스 사전 정보 전달", "릴스 현장 경험 전달", "캠페인 일정 맞춤 통합 홍보"],
         bullets: [
           "사전 카드뉴스 + 현장 릴스 2종 제작",
           "캠페인 일정에 맞춘 순차 발행",
@@ -512,11 +581,11 @@ window.MEDIAKIT = {
     }
   },
 
-  /* ---------- 09. CONTACT ---------- */
+  /* ---------- 10. CONTACT ---------- */
   contact: {
     label: "CONTACT",
     kicker: "광고 협업 문의",
-    headline: "브랜드의 새로운 소식, 복대리\u00A0탐방과 함께 전달하세요.",
+    headline: "브랜드의 다음 캠페인, 복대리\u00A0탐방과 함께 준비하세요.",
     body: "팝업스토어, 전시, 브랜드 캠페인, 신제품 출시 등 다양한 콘텐츠 협업을 제안받고 있습니다.",
     infoTitle: "채널 정보",
     info: [
