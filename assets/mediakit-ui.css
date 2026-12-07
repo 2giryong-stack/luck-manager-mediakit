@@ -224,7 +224,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .p-badge .dot{width:6px;height:6px;border-radius:2px;background:var(--ink-3)}
 .p-badge--paid .dot{background:var(--indigo)}
 .partner-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.partner-slot{position:relative;aspect-ratio:16/8;border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;transition:border-color .2s var(--ease)}
+.partner-slot{position:relative;height:clamp(88px,8.4vw,112px);border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden;transition:border-color .2s var(--ease)}
 .partner-slot:hover{border-color:var(--line-strong)}
 .partner-slot--empty{border-style:dashed;background:var(--bg);color:var(--ink-4);font-size:9.5px;font-weight:700;letter-spacing:.16em}
 .partner-slot img{max-width:76%;max-height:64%;object-fit:contain;filter:grayscale(1);opacity:.75}
