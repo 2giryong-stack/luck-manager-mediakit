@@ -517,7 +517,7 @@ window.MEDIAKIT = {
   },
 
   /* ---------- 09. ADVERTISING SERVICE ----------
-     단가를 공개합니다. 매출·수익·발행수량·성장률 같은 표현과 성과를 약속하는 문구는 쓰지 않습니다. */
+     단가를 공개합니다. 실적을 과장하거나 성과를 약속하는 문구는 쓰지 않습니다. */
   service: {
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
