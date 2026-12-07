@@ -15,7 +15,8 @@
              / case_studies / admin_users / integration_settings
              / ig_daily_metrics(3단계 · 인스타 자동 수집)
              synced_metrics(4단계 · 자동 수집 전용 수치) / metrics_published_at
-   4. RLS 정책 (공개 읽기 / 관리자 쓰기)
+             / inquiries(Phase 1 · 인앱 협업 문의) / agency_partnership · process_faqs
+   4. RLS 정책 (공개 읽기 / 관리자 쓰기 / 문의는 anon INSERT 만)
    5. Storage 버킷 mediakit-assets + 정책
    6. 트리거 · 인덱스 · GRANT
    ============================================================ */
@@ -100,6 +101,9 @@ create table if not exists public.mediakit_channels (
   ig_sync_status    jsonb not null default '{}'::jsonb,
   /* 4단계 — 관리자가 승인해 공개 수치를 마지막으로 반영한 시각 */
   metrics_published_at timestamptz,
+  /* Phase 1 — 대행사 파트너십 섹션 · 협업 FAQ (관리자 수정) */
+  agency_partnership jsonb not null default '{}'::jsonb,
+  process_faqs       jsonb not null default '{}'::jsonb,
   is_published  boolean not null default true,
   published_at  timestamptz,
   updated_at    timestamptz not null default now(),
@@ -156,6 +160,8 @@ alter table public.portfolio_items add column if not exists sync_source        t
 alter table public.portfolio_items add column if not exists last_synced_at     timestamptz;
 alter table public.portfolio_items add column if not exists synced_metrics      jsonb not null default '{}'::jsonb;
 alter table public.mediakit_channels add column if not exists metrics_published_at timestamptz;
+alter table public.mediakit_channels add column if not exists agency_partnership jsonb not null default '{}'::jsonb;
+alter table public.mediakit_channels add column if not exists process_faqs       jsonb not null default '{}'::jsonb;
 
 update public.portfolio_items set sync_source = 'manual' where sync_source is null;
 
@@ -219,9 +225,41 @@ create table if not exists public.ig_daily_metrics (
   unique (channel_slug, metric_date)
 );
 
+/* 3-7. 인앱 협업 문의(Phase 1) — 공개 페이지에서 접수, 관리자만 열람
+   anon 은 INSERT 만 할 수 있고 SELECT/UPDATE/DELETE 는 정책·권한 모두 없습니다. */
+create table if not exists public.inquiries (
+  id                 uuid primary key default gen_random_uuid(),
+  channel_slug       text not null default 'luck__manager',
+  company_name       text not null,
+  contact_name       text not null,
+  contact_info       text not null,
+  selected_plan      text,
+  selected_options   jsonb not null default '[]'::jsonb,
+  estimated_total    text,
+  preferred_schedule text,
+  message            text,
+  source_ref         text,
+  status             text not null default 'new',
+  admin_memo         text,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
+  constraint inquiries_status_check
+    check (status in ('new', 'in_progress', 'quoted', 'contracted', 'closed'))
+);
+
+/* 이미 2~4단계 표를 만든 DB 에도 같은 컬럼을 보장합니다 */
+alter table public.inquiries add column if not exists selected_plan       text;
+alter table public.inquiries add column if not exists selected_options   jsonb not null default '[]'::jsonb;
+alter table public.inquiries add column if not exists estimated_total    text;
+alter table public.inquiries add column if not exists preferred_schedule text;
+alter table public.inquiries add column if not exists message            text;
+alter table public.inquiries add column if not exists source_ref         text;
+alter table public.inquiries add column if not exists admin_memo         text;
+
 /* ---------- 4. RLS ---------- */
 
 alter table public.mediakit_channels    enable row level security;
+alter table public.inquiries            enable row level security;
 alter table public.portfolio_items      enable row level security;
 alter table public.brand_partners       enable row level security;
 alter table public.case_studies         enable row level security;
@@ -287,6 +325,18 @@ create policy "ig_daily admin all" on public.ig_daily_metrics
   for all to authenticated using (public.is_mediakit_admin())
   with check (public.is_mediakit_admin());
 
+/* 인앱 문의(Phase 1) — anon 은 INSERT 만, 열람·변경은 관리자만 */
+drop policy if exists "inquiries anon insert" on public.inquiries;
+create policy "inquiries anon insert" on public.inquiries
+  for insert to anon
+  with check (true);
+
+drop policy if exists "inquiries admin all" on public.inquiries;
+create policy "inquiries admin all" on public.inquiries
+  for all to authenticated
+  using (public.is_mediakit_admin())
+  with check (public.is_mediakit_admin());
+
 /* ---------- 5. Storage 버킷 ---------- */
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -345,6 +395,10 @@ drop trigger if exists trg_ig_daily_updated on public.ig_daily_metrics;
 create trigger trg_ig_daily_updated before update on public.ig_daily_metrics
   for each row execute function public.set_updated_at();
 
+drop trigger if exists trg_inquiries_updated on public.inquiries;
+create trigger trg_inquiries_updated before update on public.inquiries
+  for each row execute function public.set_updated_at();
+
 create index if not exists idx_portfolio_channel on public.portfolio_items (channel_slug, sort_order);
 create index if not exists idx_partners_channel  on public.brand_partners (channel_slug, sort_order);
 create index if not exists idx_cases_channel     on public.case_studies (channel_slug, sort_order);
@@ -357,6 +411,8 @@ create index if not exists idx_portfolio_sync   on public.portfolio_items (chann
 create index if not exists idx_portfolio_public on public.portfolio_items (channel_slug, is_public);
 create index if not exists idx_ig_daily_channel_date
   on public.ig_daily_metrics (channel_slug, metric_date desc);
+create index if not exists idx_inquiries_channel_created
+  on public.inquiries (channel_slug, created_at desc);
 
 /* ---------- 7. GRANT ----------
    RLS 정책과 별개로 테이블 권한이 필요합니다.
@@ -390,6 +446,12 @@ grant select, insert, update, delete on public.admin_users          to authentic
 grant select, insert, update, delete on public.integration_settings to authenticated;
 grant select, insert, update, delete on public.ig_daily_metrics     to authenticated;
 
+/* 문의 — anon 은 INSERT 만, 열람·수정·삭제 권한은 주지 않습니다 */
+revoke all on public.inquiries from anon;
+grant insert on public.inquiries to anon;
+grant all    on public.inquiries to authenticated;   /* 실제 통과는 RLS(관리자)가 결정 */
+grant all    on public.inquiries to service_role;
+
 grant all on public.mediakit_channels    to service_role;
 grant all on public.portfolio_items      to service_role;
 grant all on public.brand_partners       to service_role;
@@ -397,6 +459,7 @@ grant all on public.case_studies         to service_role;
 grant all on public.admin_users          to service_role;
 grant all on public.integration_settings to service_role;
 grant all on public.ig_daily_metrics     to service_role;
+/* inquiries service_role 권한은 위(문의) 블록에서 함께 부여됩니다 */
 
 grant execute on function public.is_mediakit_admin() to anon, authenticated, service_role;
 grant execute on function public.set_updated_at()    to anon, authenticated, service_role;

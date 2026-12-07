@@ -170,6 +170,29 @@
         });
     },
 
+    /* 인앱 문의(Phase 1) — 관리자 전용
+       테이블이 아직 없으면(PGRST205) 빈 목록 + missing 플래그를 돌려줍니다. */
+    loadInquiries: function (limit) {
+      var db = need();
+      var n = Math.max(1, Math.min(500, Number(limit) || 200));
+      return db.from('inquiries')
+        .select('*')
+        .eq('channel_slug', CONFIG.channel)
+        .order('created_at', { ascending: false })
+        .limit(n)
+        .then(function (r) {
+          if (r.error) {
+            if (r.error.code === 'PGRST205') return { rows: [], missing: true };
+            fail(r.error);
+          }
+          return { rows: r.data || [], missing: false };
+        });
+    },
+    updateInquiry: function (id, patch) {
+      return need().from('inquiries').update(patch).eq('id', id).select().single()
+        .then(function (r) { if (r.error) fail(r.error); return r.data; });
+    },
+
     /* 이미지 업로드 → 공개 URL */
     uploadImage: function (file, folder) {
       var db = need();

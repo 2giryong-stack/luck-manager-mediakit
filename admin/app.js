@@ -29,6 +29,8 @@
     items: [],
     partners: [],
     cases: [],
+    inquiries: [],
+    inquiriesMissing: false,
     integration: null,
     daily: [],
     setupIssue: null,
@@ -40,12 +42,14 @@
 
   var MENU = [
     { key: 'dashboard', label: '대시보드', ico: '▥' },
+    { key: 'inquiries', label: '문의 관리', ico: '✉' },
     { key: 'insights', label: '채널 인사이트', ico: '◔' },
     { key: 'contents', label: '콘텐츠 관리', ico: '▤' },
     { key: 'categories', label: '업종별 카테고리', ico: '◇' },
     { key: 'brands', label: '브랜드 관리', ico: '◈' },
     { key: 'cases', label: '광고 캠페인 관리', ico: '◎' },
     { key: 'plans', label: '광고 상품 관리', ico: '▣' },
+    { key: 'agency', label: '대행사·FAQ 설정', ico: '✎' },
     { key: 'settings', label: '미디어킷 설정', ico: '⚙' },
     { key: 'instagram', label: '인스타그램 연동', ico: '⌾' },
     { key: 'backup', label: '데이터 백업·설정', ico: '⇩' }
@@ -225,6 +229,8 @@
         S.integration = ig;
         return B.api.loadDailyMetrics(30).then(function (daily) {
           S.daily = Array.isArray(daily) ? daily : [];
+          return loadInquiries();
+        }).then(function () {
           return data;
         }).catch(function () { S.daily = []; return data; });
       }).catch(function () { return data; });
@@ -247,6 +253,15 @@
     ['hero', 'performance', 'why', 'audience', 'content_data', 'service', 'contact', 'sections', 'admin_settings'].forEach(function (k) {
       if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = clone(base[k === 'content_data' ? 'content' : k]) || {};
     });
+    /* Phase 1 — 대행사 파트너십 · FAQ */
+    if (!d.agency_partnership || typeof d.agency_partnership !== 'object' || Array.isArray(d.agency_partnership)) {
+      d.agency_partnership = clone(base.agencyPartnership) || {};
+    }
+    if (!d.process_faqs || typeof d.process_faqs !== 'object' || Array.isArray(d.process_faqs)) {
+      d.process_faqs = clone(base.processFaqs) || {};
+    }
+    if (!Array.isArray(d.agency_partnership.items)) d.agency_partnership.items = [];
+    if (!Array.isArray(d.process_faqs.items)) d.process_faqs.items = [];
     if (!Array.isArray(d.categories) || !d.categories.length) {
       d.categories = clone((base.portfolio && base.portfolio.categories) || []);
     }
@@ -273,10 +288,50 @@
     st.textContent = S.channel.is_published ? '공개 중' : '초안';
   }
 
+  /* ---------- Phase 1: 문의 ---------- */
+  var INQ_STATUS = [
+    { key: 'new', label: '신규' },
+    { key: 'in_progress', label: '협의 중' },
+    { key: 'quoted', label: '견적 발송' },
+    { key: 'contracted', label: '계약 완료' },
+    { key: 'closed', label: '종료' }
+  ];
+  function inqStatusLabel(key) {
+    var hit = INQ_STATUS.filter(function (s) { return s.key === key; })[0];
+    return hit ? hit.label : '신규';
+  }
+  function inqStatusOptions(cur) {
+    return INQ_STATUS.map(function (s) {
+      return '<option value="' + s.key + '"' + (s.key === cur ? ' selected' : '') + '>' + s.label + '</option>';
+    }).join('');
+  }
+  function newInquiryCount() {
+    return (S.inquiries || []).filter(function (i) { return i.status === 'new'; }).length;
+  }
+  function loadInquiries() {
+    S.inquiriesMissing = false;
+    if (!B.api.loadInquiries) { S.inquiries = []; return Promise.resolve(); }
+    return B.api.loadInquiries(200).then(function (res) {
+      S.inquiries = (res && res.rows) || [];
+      S.inquiriesMissing = !!(res && res.missing);
+      renderNav();
+      if (S.view === 'inquiries') renderView();
+      return true;
+    }).catch(function (e) {
+      S.inquiries = [];
+      S.inquiriesMissing = !!(e && e.code === 'PGRST205');
+      renderNav();
+      return false;
+    });
+  }
+
   function renderNav() {
-    $('#sideNav').innerHTML = MENU.map(function (m) {
+    var newCount = newInquiryCount();    $('#sideNav').innerHTML = MENU.map(function (m) {
+      var badge = (m.key === 'inquiries' && newCount)
+        ? '<span class="nav-badge">' + newCount + '</span>'
+        : '';
       return '<button class="nav-item' + (S.view === m.key ? ' is-active' : '') + '" type="button" data-act="nav" data-val="' + m.key + '">' +
-        '<span class="n-ico">' + m.ico + '</span>' + esc(m.label) + '</button>';
+        '<span class="n-ico">' + m.ico + '</span>' + esc(m.label) + badge + '</button>';
     }).join('');
   }
 
@@ -288,6 +343,8 @@
     var html = '';
     switch (S.view) {
       case 'insights': html = viewInsights(); break;
+      case 'inquiries': html = viewInquiries(); break;
+      case 'agency': html = viewAgency(); break;
       case 'contents': html = viewContents(); break;
       case 'categories': html = viewCategories(); break;
       case 'brands': html = viewBrands(); break;
@@ -350,6 +407,7 @@
       stat('브랜드 파트너', fmt(S.partners.length), '공개 ' + fmt(S.partners.filter(function (p) { return p.is_public; }).length) + '개') +
       stat('캠페인 사례', fmt(S.cases.length), '공개 ' + fmt(S.cases.filter(function (c) { return c.is_public; }).length) + '개') +
       stat('승인 대기 수치', fmt(syncedPendingCount()), '인스타 최신값 반영 전') +
+      stat('신규 문의', fmt(newInquiryCount()), '전체 ' + fmt((S.inquiries || []).length) + '건') +
       stat('마지막 업데이트', '<span style="font-size:13px;font-weight:600">' + esc(upd) + '</span>', '') +
       '</div>';
 
@@ -1495,6 +1553,174 @@
     return html;
   }
 
+  /* ---------- Phase 1: 문의 관리 ---------- */
+  function inqRowsSorted() {
+    return (S.inquiries || []).slice().sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+  }
+  function inqDetailRow(label, html) {
+    return '<div class="form-row" style="grid-template-columns:minmax(84px,110px) minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--line-2);margin:0">' +
+      '<span class="f-label" style="padding-top:2px">' + esc(label) + '</span>' +
+      '<div style="font-size:13px;line-height:1.7;word-break:break-word">' + (html || '—') + '</div></div>';
+  }
+  function viewInquiries() {
+    var rows = inqRowsSorted();
+    var html = pageHead('문의 관리',
+      '공개 미디어킷의 협업 문의 폼으로 접수된 내용입니다. 상태를 바꾸고 관리자 메모를 남길 수 있습니다.',
+      '<button class="btn" type="button" data-act="inq-reload">새로고침</button>' +
+      '<a class="btn" href="../#contact" target="_blank" rel="noopener">공개 문의 폼 ↗</a>');
+
+    if (S.inquiriesMissing) {
+      html += '<div class="card"><div class="card-head"><h2>문의 테이블이 아직 없습니다</h2><span class="pill pill--warn">1회 설정</span></div>' +
+        '<p class="card-sub">Supabase Dashboard → SQL Editor 에서 <code>supabase/migration-phase1-sales.sql</code> 을 실행하면 접수된 문의가 이곳에 쌓입니다.</p>' +
+        '<div class="btn-row" style="margin-top:12px">' +
+          '<a class="btn" href="../supabase/migration-phase1-sales.sql" target="_blank" rel="noopener">SQL 파일 보기</a>' +
+          '<button class="btn btn--solid" type="button" data-act="inq-reload">다시 확인</button>' +
+        '</div></div>';
+      return html;
+    }
+
+    if (!rows.length) {
+      return html + '<div class="card"><div class="card-head"><h2>접수된 문의</h2></div>' +
+        '<p class="card-sub">아직 접수된 문의가 없습니다. 공개 페이지의 <a href="../#contact" target="_blank" rel="noopener">협업 문의 폼</a>으로 들어온 문의가 여기에 쌓입니다.</p></div>';
+    }
+
+    html += '<div class="stat-grid">' +
+      stat('신규 문의', fmt(newInquiryCount()), '전체 ' + fmt(rows.length) + '건') +
+      stat('협의 중', fmt(rows.filter(function (r) { return r.status === 'in_progress'; }).length), '') +
+      stat('계약 완료', fmt(rows.filter(function (r) { return r.status === 'contracted'; }).length), '') +
+      stat('종료', fmt(rows.filter(function (r) { return r.status === 'closed'; }).length), '') +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>접수된 문의</h2><span class="card-sub">최신순 ' + rows.length + '건</span></div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr>' +
+        '<th>접수</th><th>회사 / 담당자</th><th>연락처</th><th>희망 상품</th><th>예상 견적</th><th>상태</th><th></th>' +
+      '</tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr>' +
+          '<td style="white-space:nowrap;color:var(--ink-3)">' + esc(dtText(r.created_at)) + '</td>' +
+          '<td><b>' + esc(r.company_name || '') + '</b>' +
+            '<div style="font-size:11.5px;color:var(--ink-3);margin-top:2px">' + esc(r.contact_name || '') + '</div></td>' +
+          '<td style="word-break:break-all">' + esc(r.contact_info || '') + '</td>' +
+          '<td>' + esc(r.selected_plan || '—') + '</td>' +
+          '<td style="white-space:nowrap">' + esc(r.estimated_total || '—') + '</td>' +
+          '<td><select class="inq-sel" data-inq-status data-id="' + esc(r.id) + '">' + inqStatusOptions(r.status || 'new') + '</select></td>' +
+          '<td><button class="btn btn--xs" type="button" data-act="inq-open" data-id="' + esc(r.id) + '">상세</button></td>' +
+        '</tr>';
+      }).join('') +
+      '</tbody></table></div></div>';
+    return html;
+  }
+
+  function openInquiryModal(row) {
+    if (!row) return;
+    var options = Array.isArray(row.selected_options) ? row.selected_options : [];
+    var optHtml = options.length ? options.map(function (o) {
+      return '<span class="chip" style="margin:0 4px 4px 0">' + esc(o.title || '') + (o.period ? ' · ' + esc(o.period) : '') +
+        (o.price != null ? ' · ' + fmt(o.price) + '원' : '') + '</span>';
+    }).join('') : '';
+    var contact = String(row.contact_info || '');
+    var mailto = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)
+      ? 'mailto:' + contact + '?subject=' + encodeURIComponent('복대리 탐방 광고 협업 문의 회신') : '';
+
+    var body = '<div style="display:grid">' +
+      inqDetailRow('접수', esc(dtText(row.created_at))) +
+      inqDetailRow('회사/브랜드', esc(row.company_name || '')) +
+      inqDetailRow('담당자', esc(row.contact_name || '')) +
+      inqDetailRow('연락처', esc(row.contact_info || '')) +
+      inqDetailRow('희망 상품', esc(row.selected_plan || '')) +
+      inqDetailRow('선택 옵션', optHtml) +
+      inqDetailRow('예상 견적', esc(row.estimated_total || '')) +
+      inqDetailRow('희망 일정', esc(row.preferred_schedule || '')) +
+      inqDetailRow('요청 사항', row.message ? esc(row.message).replace(/\n/g, '<br>') : '') +
+      inqDetailRow('유입 위치', esc(row.source_ref || '')) +
+      '</div>' +
+      '<div class="form-row" style="margin-top:14px">' +
+        f('상태', '<select id="inqModalStatus">' + inqStatusOptions(row.status || 'new') + '</select>') +
+        f('채널', '<input type="text" value="' + esc(row.channel_slug || CH) + '" disabled>') +
+      '</div>' +
+      f('관리자 메모', '<textarea id="inqMemo" rows="4" placeholder="통화 내용·견적 금액·다음 액션 등을 적어 두세요.">' + esc(row.admin_memo || '') + '</textarea>') +
+      '<p class="hint">메모와 상태는 저장 버튼을 눌러야 DB에 반영됩니다.</p>';
+
+    var foot = '<button class="btn" type="button" data-close>닫기</button>' +
+      (mailto ? '<a class="btn" href="' + esc(mailto) + '">메일로 회신</a>' : '') +
+      '<button class="btn btn--solid" type="button" data-act="inq-save" data-id="' + esc(row.id) + '">저장</button>';
+
+    openModal('문의 상세', body, foot, { wide: true });
+  }
+
+  /* ---------- Phase 1: 대행사·FAQ 설정 ---------- */
+  function viewAgency() {
+    if (S.setupIssue) return pageHead('대행사·FAQ 설정') + setupCard();
+    if (!S.channel) return pageHead('대행사·FAQ 설정') + emptyChannel();
+
+    var a = S.draft.agency_partnership || {};
+    var q = S.draft.process_faqs || {};
+    var items = Array.isArray(a.items) ? a.items : [];
+    var faqs = Array.isArray(q.items) ? q.items : [];
+
+    var html = pageHead('대행사·FAQ 설정',
+      '공개 페이지 AGENCY PARTNERSHIP 섹션과 협업 FAQ 아코디언의 내용을 수정합니다. 저장하면 공개 페이지에 바로 반영됩니다.',
+      '<button class="btn" type="button" data-act="preview">미리보기</button>' +
+      '<button class="btn btn--solid" type="button" data-act="agency-save">저장</button>');
+
+    html += '<div class="card"><div class="card-head"><h2>대행사 파트너십</h2>' +
+      '<span class="card-sub">할인율·대행사 단가는 노출하지 말고 별도 문의로 연결하세요.</span></div>' +
+      '<div class="form-row form-row--3">' +
+        f('라벨 (영문)', tf('agency_partnership.label', a.label)) +
+        f('키커', tf('agency_partnership.kicker', a.kicker)) +
+        f('버튼 문구', tf('agency_partnership.ctaLabel', a.ctaLabel)) +
+      '</div>' +
+      f('섹션 제목', tf('agency_partnership.title', a.title)) +
+      f('섹션 설명', af('agency_partnership.sub', a.sub, 2)) +
+      '<div class="card-head" style="margin-top:16px"><h3>제공 항목</h3><span class="card-sub">' + items.length + '개</span></div>';
+
+    items.forEach(function (it, i) {
+      var b = 'agency_partnership.items.' + i;
+      html += '<div class="plan-card" style="margin-bottom:10px">' +
+        '<div class="card-head" style="margin-bottom:8px"><h3>' + esc(it.title || '새 항목') + '</h3>' +
+          '<div style="display:flex;gap:6px">' +
+            '<button class="mini-btn" type="button" data-act="agency-move" data-val="' + i + ':-1" title="위로">↑</button>' +
+            '<button class="mini-btn" type="button" data-act="agency-move" data-val="' + i + ':1" title="아래로">↓</button>' +
+            '<button class="mini-btn" type="button" data-act="agency-del" data-val="' + i + '" title="삭제">✕</button>' +
+          '</div></div>' +
+        f('항목명', tf(b + '.title', it.title)) +
+        f('설명', tf(b + '.desc', it.desc)) +
+        '</div>';
+    });
+    html += '<button class="btn btn--xs" type="button" data-act="agency-add">+ 항목 추가</button>' +
+      f('하단 메모', tf('agency_partnership.note', a.note)) +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>협업 FAQ</h2>' +
+      '<span class="card-sub">' + faqs.length + '개 · 공개 페이지 아코디언 순서</span></div>' +
+      '<div class="form-row">' +
+        f('FAQ 제목', tf('process_faqs.title', q.title)) +
+        f('FAQ 설명', tf('process_faqs.note', q.note)) +
+      '</div>';
+
+    faqs.forEach(function (item, i) {
+      var b = 'process_faqs.items.' + i;
+      html += '<div class="plan-card" style="margin-bottom:10px">' +
+        '<div class="card-head" style="margin-bottom:8px"><h3>' + esc(item.q || '새 질문') + '</h3>' +
+          '<div style="display:flex;gap:6px">' +
+            '<button class="mini-btn" type="button" data-act="faq-move" data-val="' + i + ':-1" title="위로">↑</button>' +
+            '<button class="mini-btn" type="button" data-act="faq-move" data-val="' + i + ':1" title="아래로">↓</button>' +
+            '<button class="mini-btn" type="button" data-act="faq-del" data-val="' + i + '" title="삭제">✕</button>' +
+          '</div></div>' +
+        f('질문', tf(b + '.q', item.q)) +
+        f('답변', af(b + '.a', item.a, 3)) +
+        '</div>';
+    });
+    html += '<button class="btn btn--xs" type="button" data-act="faq-add">+ FAQ 추가</button>' +
+      '</div>';
+
+    html += '<div class="btn-row" style="justify-content:flex-end;margin-bottom:40px">' +
+      '<button class="btn btn--solid" type="button" data-act="agency-save">저장 후 공개 페이지 반영</button></div>';
+    return html;
+  }
+
   /* ---------- 8. 미디어킷 설정 ---------- */
   function viewSettings() {
     if (S.setupIssue) return pageHead('미디어킷 설정') + setupCard();
@@ -2359,6 +2585,7 @@
       as_of: d.as_of, source: d.source,
       hero: d.hero, performance: d.performance, why: d.why, audience: d.audience,
       content_data: d.content_data, service: d.service, contact: d.contact,
+      agency_partnership: d.agency_partnership, process_faqs: d.process_faqs,
       categories: d.categories, sections: d.sections, admin_settings: d.admin_settings
     };
   }
@@ -2405,6 +2632,7 @@
       label: D.meta.label, as_of: D.meta.asOf, source: D.meta.source,
       hero: D.hero, performance: D.performance, why: D.why, audience: D.audience,
       content_data: D.content, service: D.service, contact: D.contact,
+      agency_partnership: D.agencyPartnership || {}, process_faqs: D.processFaqs || {},
       categories: D.portfolio.categories, sections: sections,
       admin_settings: { items_initialized: true, seeded_at: new Date().toISOString() },
       is_published: true, published_at: new Date().toISOString()
@@ -2963,6 +3191,99 @@
         window.scrollTo({ top: 0 });
         break;
 
+      /* Phase 1: 문의 관리 */
+      case 'inq-reload': {
+        await loadInquiries();
+        renderView();
+        toast('문의 목록을 새로 불러왔습니다.');
+        break;
+      }
+      case 'inq-open': {
+        var irow = S.inquiries.filter(function (x) { return String(x.id) === String(id); })[0];
+        openInquiryModal(irow);
+        break;
+      }
+      case 'inq-save': {
+        var irow2 = S.inquiries.filter(function (x) { return String(x.id) === String(id); })[0];
+        if (!irow2) break;
+        var stEl = $('#inqModalStatus');
+        var memoEl = $('#inqMemo');
+        var inqPatch = { status: stEl ? stEl.value : (irow2.status || 'new') };
+        if (memoEl) inqPatch.admin_memo = memoEl.value ? memoEl.value : null;
+        try {
+          var upd = await B.api.updateInquiry(id, inqPatch);
+          irow2.status = (upd && upd.status) || inqPatch.status;
+          irow2.admin_memo = upd && 'admin_memo' in upd ? upd.admin_memo : inqPatch.admin_memo;
+          closeModal();
+          toast('문의를 저장했습니다.', 'ok');
+          renderView();
+        } catch (err) { toast(errText(err), 'error'); }
+        break;
+      }
+
+      /* Phase 1: 대행사·FAQ 설정 */
+      case 'agency-save': {
+        var dA = clone(S.draft);
+        var okA = await saveChannelPatch({
+          agency_partnership: dA.agency_partnership,
+          process_faqs: dA.process_faqs
+        }, '대행사·FAQ 설정을 저장했습니다.');
+        if (okA) renderView();
+        break;
+      }
+      case 'agency-add': {
+        if (!S.draft.agency_partnership) S.draft.agency_partnership = { items: [] };
+        if (!Array.isArray(S.draft.agency_partnership.items)) S.draft.agency_partnership.items = [];
+        S.draft.agency_partnership.items.push({ title: '', desc: '' });
+        renderView();
+        break;
+      }
+      case 'agency-del': {
+        var ai = Number(v);
+        var aItem = S.draft.agency_partnership.items[ai];
+        var okAd = await confirmBox('“' + esc(aItem && aItem.title ? aItem.title : '항목') + '”을(를) 목록에서 뺴니다.', '뺴기');
+        if (!okAd) break;
+        S.draft.agency_partnership.items.splice(ai, 1);
+        renderView();
+        break;
+      }
+      case 'agency-move': {
+        var ap = v.split(':');
+        var af_ = Number(ap[0]), ad = Number(ap[1]);
+        var aa = S.draft.agency_partnership.items || [];
+        var at = af_ + ad;
+        if (at < 0 || at >= aa.length) break;
+        var atmp = aa[af_]; aa[af_] = aa[at]; aa[at] = atmp;
+        renderView();
+        break;
+      }
+      case 'faq-add': {
+        if (!S.draft.process_faqs) S.draft.process_faqs = { items: [] };
+        if (!Array.isArray(S.draft.process_faqs.items)) S.draft.process_faqs.items = [];
+        S.draft.process_faqs.items.push({ id: 'faq-' + Date.now().toString(36), q: '', a: '' });
+        renderView();
+        break;
+      }
+      case 'faq-del': {
+        var fi = Number(v);
+        var fItem = S.draft.process_faqs.items[fi];
+        var okFd = await confirmBox('“' + esc(fItem && fItem.q ? fItem.q : '질문') + '”을(를) 목록에서 뺴니다.', '뺴기');
+        if (!okFd) break;
+        S.draft.process_faqs.items.splice(fi, 1);
+        renderView();
+        break;
+      }
+      case 'faq-move': {
+        var fp = v.split(':');
+        var ff = Number(fp[0]), fd = Number(fp[1]);
+        var fa = S.draft.process_faqs.items || [];
+        var ft = ff + fd;
+        if (ft < 0 || ft >= fa.length) break;
+        var ftmp = fa[ff]; fa[ff] = fa[ft]; fa[ft] = ftmp;
+        renderView();
+        break;
+      }
+
       /* 백업 */
       case 'export-json': exportJson(); break;
       case 'export-csv': exportCsv(); break;
@@ -2986,6 +3307,18 @@
   document.addEventListener('input', syncDraft);
   document.addEventListener('change', function (e) {
     syncDraft(e);
+    var inqSel = e.target.closest('[data-inq-status]');
+    if (inqSel) {
+      var iid = inqSel.getAttribute('data-id');
+      var nst = inqSel.value;
+      B.api.updateInquiry(iid, { status: nst }).then(function (r) {
+        var row = S.inquiries.filter(function (x) { return String(x.id) === String(iid); })[0];
+        if (row) row.status = (r && r.status) || nst;
+        renderNav();
+        toast('상태를 “' + inqStatusLabel(nst) + '”(으)로 바꿨습니다.', 'ok');
+      }).catch(function (err) { toast(errText(err), 'error'); renderView(); });
+      return;
+    }
     var el = e.target.closest('[data-path]');
     /* 대표 추천은 하나만 */
     if (el && /\.recommended$/.test(el.getAttribute('data-path')) && el.checked && S.draft && S.draft.service) {
