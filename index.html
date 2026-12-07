@@ -763,8 +763,8 @@ a.info-value:hover{color:#F0B79F}
   </div>
 </div>
 
-<script src="data.js?v=20261209a"></script>
-<script src="assets/mediakit-live.js?v=20261209a"></script>
+<script src="data.js?v=20261209b"></script>
+<script src="assets/mediakit-live.js?v=20261209b"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <script>
 (function () {
@@ -1011,13 +1011,20 @@ a.info-value:hover{color:#F0B79F}
   $('#perfHead').innerHTML = secHead(no('perf'), P.label, P.kicker, P.title, P.sub);
   $('#metrics').innerHTML = P.metrics.map(function (m) {
     var primary = m.level === 'primary';
-    var badge = m.badge ? '<span class="chip">' + esc(m.badge) + '</span>' : '';
+    /* '10K+' 처럼 축약 숫자를 배지로 가진 지표는 숫자·단위와 겹치므로 배지 하나만 크게 보여 줍니다.
+       (예전 DB 값: value 10008 + unit "명" + badge "10K+" → 10K+) */
+    var badgeText = m.badge ? String(m.badge).trim() : '';
+    var compact = /^\d+(\.\d+)?\s*[KMB]\+?$/i.test(badgeText);
+    var badge = (badgeText && !compact) ? '<span class="chip">' + esc(badgeText) + '</span>' : '';
     var note = m.note ? '<span>' + esc(m.note) + '</span>' : '';
+    var valueHtml = compact
+      ? '<span class="m-big">' + esc(badgeText) + '</span>'
+      : (m.approx ? '<span class="m-approx">약</span>' : '') +
+        '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
+        '<span class="m-unit">' + esc(m.unit) + '</span>';
     return '<article class="metric' + (primary ? ' metric--primary' : ' metric--sub') + '">' +
       '<p class="m-label">' + esc(m.label) + '</p>' +
-      '<p class="m-value">' + (m.approx ? '<span class="m-approx">약</span>' : '') +
-        '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
-        '<span class="m-unit">' + esc(m.unit) + '</span></p>' +
+      '<p class="m-value">' + valueHtml + '</p>' +
       (note || badge ? '<div class="m-note">' + note + badge + '</div>' : '') +
       '</article>';
   }).join('');
