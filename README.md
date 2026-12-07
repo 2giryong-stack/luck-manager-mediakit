@@ -19,6 +19,7 @@
 | `deploy/sync-instagram.workflow.yml` | 매일 06:00 KST 자동 실행 워크플로 — **처음 한 번** `.github/workflows/sync-instagram.yml` 로 복사 |
 | `supabase/schema.sql` | 테이블 · RLS · Storage 버킷 생성 SQL (최초 1회) |
 | `supabase/migration-stage3.sql` | 2단계 DB 에 3단계 변경(인스타 수집 · 단가표)만 적용 |
+| `supabase/migration-stage4-approval.sql` | 4단계 변경(자동 수집/공개 분리 · 승인 반영 · anon 컬럼 제한) |
 | `supabase/seed.sql` | 현재 data.js 값으로 DB 초기 데이터 넣기 |
 | `images/` | 콘텐츠 썸네일 · 브랜드 로고 이미지 (직접 경로를 넣을 때) |
 
@@ -91,8 +92,9 @@ Supabase 에 넣습니다. 공개 저장소의 Actions 는 무료이고, 1회 �
 
 ### 1회 설정
 
-1. **Supabase SQL Editor** 에서 `supabase/migration-stage3.sql` 을 실행합니다.
-   (2단계 스키마를 이미 실행한 DB 기준. `schema.sql` 을 다시 실행해도 결과는 같습니다.)
+1. **Supabase SQL Editor** 에서 `supabase/migration-stage3.sql` → `supabase/migration-stage4-approval.sql`
+   순서로 실행합니다.
+   (이미 DB 가 있으면 4단계 파일만 실행해도 됩니다. `schema.sql` 을 다시 실행해도 결과는 같습니다.)
 2. 저장소 **Settings → Secrets and variables → Actions** 에 아래를 등록합니다.
 
    | Secret | 필수 | 내용 |
@@ -117,29 +119,38 @@ Supabase 에 넣습니다. 공개 저장소의 Actions 는 무료이고, 1회 �
 - **계정**: `id` · `username` · `followers_count` · `media_count`
 - **인구통계**: `follower_demographics`(lifetime) 의 `city` · `gender` · `age`
   (지원되지 않는 breakdown 은 경고만 남기고 건너뜁니다)
-- **일별 성과**: `follower_count` · `reach` · `views` → `ig_daily_metrics`
-  (`channel_slug` + `metric_date` 기준 upsert, 같은 날짜는 한 행)
+- **일별 성과**: `follower_count` · `reach`(시간순) · `views` · `profile_views`(total_value)
+  → `ig_daily_metrics` (`channel_slug` + `metric_date` 기준 upsert, 같은 날짜는 한 행)
+  - `views` 는 Meta API 가 `metric_type=total_value` 로만 제공합니다(#100 오류).
+    기간 합계를 받은 뒤 하루 단위로 다시 조회해 날짜별 값을 채웁니다.
+  - 지원되지 않는 지표는 `ig_sync_status.metrics.supported` 에 이유와 함께 기록됩니다.
 - **게시물/릴스**: 최근 `SYNC_LIMIT`(기본 100, 최대 500)건의 reach · saved · shares · views ·
   좋아요 · 댓글 · permalink
 - **썸네일**: `thumbnail_url || media_url` 을 내려받아 Storage `mediakit-assets/ig/{media_id}.jpg`
   로 올리고 **영구 Public URL** 을 `thumb_url` 에 저장합니다. 이미 올린 파일은 재사용합니다.
 - **새 게시물은 `is_public = false`** 로 저장됩니다. 관리자가 `/admin/` 콘텐츠 관리에서 공개를 켭니다.
-- **이미 DB 에 있는 항목**은 수치(`views`·`reach`·`likes`·`comments`·`saves`·`shares`) ·
-  `thumb_url` · `post_url` · `last_synced_at` 만 갱신합니다.
+- **이미 DB 에 있는 항목**은 `synced_metrics` · `caption` · `post_url` · `last_synced_at` 만 갱신합니다.
+  공개 수치(`views`·`reach`·`likes`·`comments`·`saves`·`shares`)와 `thumb_url`(값이 있을 때),
   제목 · 브랜드 · 카테고리 · 협업 · 공개 여부 · 고정 · 캠페인 목적 · 제작 메모 · 지표 공개 설정은
-  관리자가 수정한 값을 그대로 둡니다.
+  **절대 건드리지 않습니다.** 관리자가 승인해야 공개 페이지 수치가 바뀝니다.
 - 기존 수동 누적 데이터(**6개월 1,530만 회**)와 `performance`·`hero` 수치는 덮어쓰지 않습니다.
   API 기준 최신 팔로워·30일/90일 합계·마지막 동기화·상태는
   `mediakit_channels.ig_sync_status` 와 `integration_settings.instagram.api` 에 기록합니다.
+- `mediakit_channels` 는 `ig_last_synced_at` · `ig_sync_status` 만 갱신합니다.
 - CSV 로 먼저 들어온 같은 게시물은 `permalink` 의 shortcode 로 찾아 **중복 생성 없이 연결**합니다.
 
 ### 관리자 화면
 
+- **채널 인사이트**: 마지막 자동 수집 · 공개 데이터 반영 일시 · 수집 상태/오류 · 토큰 상태,
+  **공개 중 수치 vs 인스타 최신 수집** 비교 표(팔로워 · 30/90일 도달·조회 · 프로필 방문 · 성별·연령·서울/지역),
+  **지표별 반영 / 전체 지표 일괄 반영**, 최근 14일 `ig_daily_metrics` 추이(스파크라인 + 표),
+  기존 직접 수정과 기준일(`as_of`) 설정 유지
+- **콘텐츠 관리**: `수치 반영` 버튼과 **최신 수집 수치 있음** 배지(공개 값 vs 최신 수집 값 비교),
+  필터 `최신 수집 수치 있음`, 선택 일괄 `수치 반영`, 공개 필터 `비공개(인스타 수집 대기)`,
+  출처 배지(`인스타 자동`/`수동`), **대기 N건 선택 → 선택 공개**
 - **인스타그램 연동**: 마지막 동기화 · 결과(ok/error) · 팔로워 · 30일/90일 도달·조회 ·
   토큰 만료 · 인구통계 · 오류 메시지 · 실행 로그 링크, Secrets 목록과 수동 실행 링크,
   기존 **CSV 일괄 업로드** 유지
-- **콘텐츠 관리**: 공개 필터에 **비공개(인스타 수집 대기)** 추가, 출처 배지(`인스타 자동`/`수동`),
-  **대기 N건 선택 → 선택 공개** 일괄 처리
 
 ### 로컬 실행 · 문제 해결
 
@@ -151,6 +162,54 @@ DRY_RUN=1 node scripts/sync-instagram.mjs   # API 만 읽고 DB 는 건드리지
 - `190` 오류: 액세스 토큰 만료/해지 → `IG_ACCESS_TOKEN` 교체
 - `100` 오류 중 지표 관련: API 가 해당 지표를 지원하지 않는 경우 → 스크립트가 자동으로 건너뜁니다
 - 토큰·서비스 키는 로그와 리포트에서 `***` 로 가려집니다.
+
+---
+
+## 4단계: 자동 수집 ↔ 공개 데이터 분리 · 관리자 승인 반영
+
+자동 수집 수치는 `portfolio_items.synced_metrics` 에만 쌓이고, 공개 페이지가 읽는 컬럼
+(`views`·`reach`·`likes`·`comments`·`saves`·`shares`·`thumb_url`)은 **관리자가 승인할 때만** 바뀝니다.
+승인 시각은 `mediakit_channels.metrics_published_at` 에 기록됩니다.
+
+### 1회 설정
+
+1. Supabase **SQL Editor** 에서 `supabase/migration-stage4-approval.sql` 을 실행합니다.
+   - `portfolio_items.synced_metrics jsonb` · `mediakit_channels.metrics_published_at` 추가
+   - 기존 인스타 항목의 공개 수치를 `synced_metrics` 로 1회 복사(공개 컬럼은 그대로)
+   - 공개(anon) 역할은 `synced_metrics` 등 자동 수집 전용 컬럼을 읽을 수 없게 제한
+2. 이 마이그레이션 전에는 수집 스크립트가 **공개 데이터를 건드리지 않고 중단**하고,
+   `ig_sync_status.error` 에 “migration-stage4-approval.sql 을 실행하세요” 를 남깁니다.
+
+### 흐름
+
+| 단계 | 저장 위치 | 공개 페이지 |
+| --- | --- | --- |
+| 매일 06:00 자동 수집 | `ig_sync_status` · `synced_metrics` · `ig_daily_metrics` | 변화 없음 |
+| 관리자 **채널 인사이트 → 반영** | `performance` · `audience` · `hero.chips` + `metrics_published_at` | 바로 반영 |
+| 관리자 **콘텐츠 관리 → 수치 반영** | 해당 항목의 `views`·`reach`·`likes`·`comments`·`saves`·`shares` · `metrics_updated_at` | 바로 반영 |
+
+- 채널 인사이트 비교 표: 팔로워 · 최근 30/90일 도달 · 조회수 · 프로필 방문 ·
+  성별 · 핵심 연령층 · 서울/지역 분포 (공개 값 vs 인스타 최신 수집 값)
+- 지표별 `반영` 버튼 + `전체 지표 일괄 반영`. 반영 시 히어로 칩(`최근 90일 도달`·`서울 팔로워`·`핵심 연령층`)도
+  같은 값으로 맞춥니다. `최근 6개월 누적 조회수`와 `월평균`은 자동 계산하지 않습니다(수동 유지).
+- 콘텐츠 관리: 공개 값과 `synced_metrics` 가 다르면 **최신 수집 수치 있음** 배지와 `수치 반영` 버튼.
+  제목·브랜드·카테고리·협업·공개 여부·고정·지표 공개 설정은 그대로 둡니다.
+- 90일 합계는 일별 데이터가 60일 이상 쌓이기 전까지 `부분`으로 표시하고 조회수는 비워 둡니다.
+
+### 60일 장기 토큰 자동 연장
+
+- `IG_APP_ID` · `IG_APP_SECRET` 이 있으면 만료가 **30일 이하**(`IG_TOKEN_REFRESH_DAYS`)일 때
+  `fb_exchange_token` 으로 60일 토큰을 받아 `integration_settings.instagram.token_override`
+  (관리자 전용, anon 접근 불가)에 보관합니다. GitHub Secrets 는 바꿀 수 없지만, 다음 실행은
+  DB 에 보관된 토큰을 이어 쓰므로 자동 수집이 끊기지 않습니다.
+- `token_override` 와 `IG_ACCESS_TOKEN` 을 모두 점검해 **만료가 더 긴 쪽**을 사용합니다.
+- 앱 시크릿이 틀리면 연장은 실패하지만 토큰 유효기간은 계속 표시됩니다(토큰 자체로 `debug_token` 재시도).
+- 토큰은 로그·리포트·`ig_sync_status` 에 남기지 않습니다.
+
+### Supabase 신규 키
+
+`SUPABASE_SERVICE_ROLE_KEY` 가 `sb_secret_…` 이면 `apikey` 헤더만,
+JWT(`eyJ…`)이면 `apikey` + `Authorization: Bearer` 를 보냅니다.
 
 ---
 

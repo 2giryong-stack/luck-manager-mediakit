@@ -20,6 +20,16 @@
     previewKey: 'mediakit:preview:v1'
   };
 
+  /* 공개 페이지가 읽는 컬럼만 요청합니다.
+     synced_metrics(자동 수집 전용 수치)는 관리자 승인 전 값이므로
+     anon 역할에서는 컬럼 권한을 주지 않습니다(migration-stage4-approval.sql). */
+  var ITEM_COLUMNS = [
+    'id', 'channel_slug', 'slug', 'title', 'brand', 'type', 'categories', 'collab',
+    'pinned', 'sort_order', 'is_public', 'thumb_url', 'post_url', 'published_at',
+    'metrics_updated_at', 'views', 'reach', 'likes', 'comments', 'saves', 'shares',
+    'non_follower_ratio', 'campaign_goal', 'production_note', 'visible_metrics'
+  ].join(',');
+
   function q(slug) {
     var p = 'channel_slug=eq.' + encodeURIComponent(slug || CONFIG.channel);
     return p;
@@ -55,7 +65,7 @@
   function fetchAll(signal) {
     return Promise.all([
       rest('mediakit_channels?select=*&' + q(), signal),
-      rest('portfolio_items?select=*&' + q() + '&order=pinned.desc,sort_order.asc', signal),
+      rest('portfolio_items?select=' + ITEM_COLUMNS + '&' + q() + '&order=pinned.desc,sort_order.asc', signal),
       rest('brand_partners?select=*&' + q() + '&order=sort_order.asc', signal),
       rest('case_studies?select=*&' + q() + '&order=sort_order.asc', signal)
     ]).then(function (r) {

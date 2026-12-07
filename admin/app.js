@@ -30,6 +30,7 @@
     partners: [],
     cases: [],
     integration: null,
+    daily: [],
     setupIssue: null,
     selected: {},
     filter: { q: '', cat: 'all', type: 'all', collab: 'all', pub: 'all' },
@@ -138,6 +139,7 @@
   function errText(e) {
     if (!e) return '알 수 없는 오류가 발생했습니다.';
     if (e.code === 'PGRST205') return 'DB 테이블이 아직 없습니다. Supabase SQL Editor 에서 supabase/schema.sql 을 먼저 실행하세요.';
+    if (e.code === 'PGRST204') return 'DB에 4단계 컬럼이 없습니다. Supabase SQL Editor 에서 supabase/migration-stage4-approval.sql 을 실행하세요.';
     if (e.code === '42501' || /permission|policy/i.test(e.message || '')) return '권한이 없습니다. 관리자 계정(bbbxks@naver.com)으로 로그인했는지 확인하세요.';
     if (/Invalid login credentials/i.test(e.message || '')) return '이메일 또는 비밀번호가 올바르지 않습니다.';
     if (/Email not confirmed/i.test(e.message || '')) return '이메일 인증이 필요합니다. 받은 메일의 인증 링크를 먼저 열어 주세요.';
@@ -221,7 +223,10 @@
       if (!opts.silent) renderView();
       return B.api.loadIntegration().then(function (ig) {
         S.integration = ig;
-        return data;
+        return B.api.loadDailyMetrics(30).then(function (daily) {
+          S.daily = Array.isArray(daily) ? daily : [];
+          return data;
+        }).catch(function () { S.daily = []; return data; });
       }).catch(function () { return data; });
     }).catch(function (e) {
       S.setupIssue = e;
@@ -344,6 +349,7 @@
       stat('콘텐츠', fmt(S.items.length), '공개 ' + fmt(pubCount) + '개') +
       stat('브랜드 파트너', fmt(S.partners.length), '공개 ' + fmt(S.partners.filter(function (p) { return p.is_public; }).length) + '개') +
       stat('캠페인 사례', fmt(S.cases.length), '공개 ' + fmt(S.cases.filter(function (c) { return c.is_public; }).length) + '개') +
+      stat('승인 대기 수치', fmt(syncedPendingCount()), '인스타 최신값 반영 전') +
       stat('마지막 업데이트', '<span style="font-size:13px;font-weight:600">' + esc(upd) + '</span>', '') +
       '</div>';
 
@@ -361,7 +367,19 @@
         : '<p class="hint">모든 섹션이 공개 중입니다.</p>') +
       '</div>';
 
-    html += '<div class="card"><div class="card-head"><h2>초기 데이터</h2></div>' +
+    var syncPend = syncedPendingCount();
+    var sy = igSummary();
+    html += '<div class="card"><div class="card-head"><h2>인스타 자동 수집</h2>' +
+      (sy.status === 'ok' ? '<span class="pill pill--ok">정상</span>' : sy.status === 'error' ? '<span class="pill pill--danger">오류</span>' : '<span class="pill pill--muted">기록 없음</span>') +
+      '</div>' +
+      '<p class="card-sub">마지막 수집 ' + esc(sy.last ? dtText(sy.last) : '없음') + ' · 공개 반영 ' + esc(sy.published ? dtText(sy.published) : '없음') + '</p>' +
+      (syncPend ? '<div class="alert alert--info" style="margin-top:10px"><b>승인 대기 수치 ' + syncPend + '건</b> — 콘텐츠 관리에서 반영하세요.</div>' : '<p class="hint">승인을 기다리는 수치가 없습니다.</p>') +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn" type="button" data-act="nav" data-val="insights">채널 인사이트</button>' +
+        '<button class="btn" type="button" data-act="go-synced">콘텐츠 수치 승인</button>' +
+      '</div></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>초기 데이터</h2></div>' + +
       '<p class="card-sub">현재 미디어킷(data.js)의 수치·타깃·콘텐츠 11건·광고 상품을 DB로 한 번에 넣습니다. 이미 채널 데이터가 있으면 덮어쓰기 전에 확인합니다.</p>' +
       '<div class="btn-row" style="margin-top:12px">' +
         '<button class="btn btn--accent" type="button" data-act="seed">초기 데이터 DB에 불러오기</button>' +
@@ -383,8 +401,10 @@
   function igChecklistItem() {
     var st = (S.channel && S.channel.ig_sync_status) || {};
     var last = (S.channel && S.channel.ig_last_synced_at) || st.synced_at;
+    var syncPend = syncedPendingCount();
+    var tail = syncPend ? ' · 승인 대기 수치 ' + syncPend + '건' : '';
     if (st.status === 'ok') {
-      return ck(true, '인스타 자동 수집', '마지막 ' + dtText(last) + ' · 팔로워 ' + fmt(st.followers_count) + ' · 이번 ' + fmt(st.collected) + '건');
+      return ck(!syncPend, '인스타 자동 수집', '마지막 ' + dtText(last) + ' · 팔로워 ' + fmt(st.followers_count) + ' · 이번 ' + fmt(st.collected) + '건' + tail);
     }
     if (st.status === 'error') {
       return ck(false, '인스타 자동 수집', '오류 — [인스타그램 연동] 메뉴에서 원인 확인');
@@ -427,6 +447,574 @@
     return '<input type="text" value="' + esc(v == null ? '' : v) + '" placeholder="' + esc(ph || '') + '" disabled>';
   }
 
+  /* ============================================================
+     4단계 — 자동 수집 수치 ↔ 공개 수치 비교·승인 반영
+     ============================================================ */
+
+  var CITY_KO = {
+    Seoul: '서울', Incheon: '인천', Hwaseong: '화성', Suwon: '수원', Seongnam: '성남',
+    Geoje: '거제', Yongin: '용인', Busan: '부산', Daejeon: '대전', Goyang: '고양',
+    Gimpo: '김포', Nonsan: '논산', Daegu: '대구', Namyangju: '남양주', Ansan: '안산',
+    Bucheon: '부천', Pyeongtaek: '평택', Seosan: '서산', Uijeongbu: '의정부', Paju: '파주',
+    Yangju: '양주', Changwon: '창원', Chungju: '충주', Cheonan: '천안', Icheon: '이천',
+    Gwangju: '광주', Anyang: '안양', Gyeongju: '경주', Dangjin: '당진', Haman: '함안',
+    Siheung: '시흥', Jeonju: '전주', Cheongju: '청주', Yanggu: '양구', Jincheon: '진천',
+    Eumseong: '음성', Gimhae: '김해', Pocheon: '포천', Iksan: '익산', Jeongeup: '정읍',
+    Ulsan: '울산', Jeju: '제주', Sejong: '세종', Chuncheon: '춘천', Wonju: '원주',
+    Mokpo: '목포', Yeosu: '여수', Suncheon: '순천', Pohang: '포항', Gumi: '구미',
+    Andong: '안동', Jinju: '진주', Yangsan: '양산', Miryang: '밀양', Gimcheon: '김천',
+    Gunsan: '군산', Gwangmyeong: '광명', Hanam: '하남', Guri: '구리', Osan: '오산',
+    Gunpo: '군포', Uiwang: '의왕', Gwacheon: '과천', Dongducheon: '동두천', Pochun: '포천'
+  };
+
+  function igSummary() {
+    var st = (S.channel && S.channel.ig_sync_status) || {};
+    var ig = (S.integration && S.integration.instagram) || {};
+    var api = ig.api || {};
+    return {
+      st: st, api: api,
+      token: st.token || api.token || {},
+      last: (S.channel && S.channel.ig_last_synced_at) || st.synced_at || api.last_synced_at || '',
+      published: (S.channel && S.channel.metrics_published_at) || '',
+      error: (st.error && st.error.message) || api.last_error || '',
+      status: st.status || api.status || '',
+      a30: st.last_30d || api.last_30d || null,
+      a90: st.last_90d || api.last_90d || null,
+      metrics: st.metrics || {}
+    };
+  }
+
+  function metricByLabel(metrics, label) {
+    var list = Array.isArray(metrics) ? metrics : [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].label === label) return list[i];
+    return null;
+  }
+
+  function metricText(m) {
+    if (!m) return '';
+    if (m.badge) return String(m.badge);
+    var v = Number(m.value);
+    if (!isFinite(v)) return String(m.value == null ? '' : m.value);
+    var s = m.decimals ? v.toFixed(Number(m.decimals)) : String(Math.round(v));
+    return (m.approx ? '약 ' : '') + s + (m.unit || '');
+  }
+
+  function followerMetric(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return null;
+    if (v >= 1000000) {
+      var mm = Math.round(v / 100000) / 10;
+      return { value: mm, unit: 'M+', decimals: mm % 1 ? 1 : 0 };
+    }
+    if (v >= 1000) {
+      var k = v / 1000;
+      var kk = k >= 100 ? Math.round(k) : Math.round(k * 10) / 10;
+      return { value: kk, unit: 'K+', decimals: kk % 1 ? 1 : 0 };
+    }
+    return { value: v, unit: '명', decimals: 0 };
+  }
+
+  /** 10,000 이상은 '만' 단위로 (예: 1,936,709 → 193.7만) */
+  function manMetric(n, suffix) {
+    var v = Number(n);
+    if (!isFinite(v)) return null;
+    if (v >= 10000) {
+      return { value: Math.round(v / 1000) / 10, unit: '만' + (suffix || ''), decimals: 1 };
+    }
+    return { value: v, unit: suffix || '', decimals: 0 };
+  }
+
+  function dailySum(key, days) {
+    var rows = (S.daily || []).filter(function (r) { return r && r[key] != null; });
+    if (days) rows = rows.slice(-days);
+    if (!rows.length) return null;
+    return rows.reduce(function (s, r) { return s + Number(r[key]); }, 0);
+  }
+
+  function cityKo(key) {
+    var first = String(key || '').split(',')[0].trim();
+    return CITY_KO[first] || first || '기타';
+  }
+
+  function regionRowsFrom(cityRows, topN) {
+    if (!Array.isArray(cityRows) || !cityRows.length) return null;
+    var total = 0;
+    cityRows.forEach(function (r) { var v = Number(r.value); if (isFinite(v)) total += v; });
+    if (!total) return null;
+    var sorted = cityRows.slice().sort(function (a, b) { return Number(b.value) - Number(a.value); });
+    var n = Math.min(topN || 3, sorted.length);
+    var used = 0;
+    var rows = [];
+    for (var i = 0; i < n; i++) {
+      var v = Number(sorted[i].value) || 0;
+      used += v;
+      rows.push({
+        name: cityKo(sorted[i].key),
+        value: Math.round(v / total * 1000) / 10,
+        key: i === 0
+      });
+    }
+    rows.push({ name: '기타', value: Math.round((total - used) / total * 1000) / 10, rest: true });
+    return rows;
+  }
+
+  function genderShare(rows) {
+    var f = 0, m = 0;
+    (rows || []).forEach(function (r) {
+      var v = Number(r.value) || 0;
+      if (r.key === 'F') f += v;
+      else if (r.key === 'M') m += v;
+    });
+    if (!f && !m) return null;
+    var fp = Math.round(f / (f + m) * 100);
+    return { female: fp, male: 100 - fp, female_raw: Math.round(f / (f + m) * 1000) / 10 };
+  }
+
+  function topAgeBand(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    var total = 0;
+    rows.forEach(function (r) { var v = Number(r.value); if (isFinite(v)) total += v; });
+    var sorted = rows.slice().sort(function (a, b) { return Number(b.value) - Number(a.value); });
+    var top = sorted[0];
+    var key = String(top.key || '');
+    var label = /\+$/.test(key) ? key : key.replace(/-/g, '~') + '세';
+    return {
+      band: key,
+      label: label,
+      share: total ? Math.round(Number(top.value) / total * 1000) / 10 : null
+    };
+  }
+
+  /** 공개 중인 값 vs 인스타 최신 수집 값 — 비교 표 행 */
+  function insRows() {
+    var s = igSummary();
+    var st = s.st;
+    var perf = (S.draft && S.draft.performance) || {};
+    var aud = (S.draft && S.draft.audience) || {};
+    var m = perf.metrics || [];
+    var rows = [];
+
+    rows.push({
+      key: 'followers', group: '채널 규모', label: '인스타그램 팔로워',
+      pub: metricText(metricByLabel(m, '인스타그램 팔로워')) || '공개 안 함',
+      latest: st.followers_count != null ? fmt(st.followers_count) + '명' : '—',
+      can: st.followers_count != null,
+      note: '공개 표기는 10K+ 형태로 바꿔 반영합니다.'
+    });
+
+    var a30 = s.a30, a90 = s.a90;
+    rows.push({
+      key: 'reach30', group: '도달 · 조회', label: '최근 30일 도달 계정',
+      pub: metricText(metricByLabel(m, '최근 30일 도달 계정')) || '공개 안 함',
+      latest: a30 && a30.reach != null ? fmt(a30.reach) + '명' + (a30.days ? ' · ' + a30.days + '일분' : '') : '—',
+      can: !!(a30 && a30.reach != null),
+      note: '일별 도달을 더한 기간 합계입니다.'
+    });
+    rows.push({
+      key: 'reach90', group: '도달 · 조회', label: '최근 90일 도달 계정',
+      pub: metricText(metricByLabel(m, '최근 90일 도달 계정')) || '공개 안 함',
+      latest: a90 && a90.reach != null
+        ? fmt(a90.reach) + '명' + (a90.partial ? ' · 수집 ' + a90.days + '일분(부분)' : '')
+        : '—',
+      can: !!(a90 && a90.reach != null),
+      warn: !!(a90 && a90.partial),
+      note: a90 && a90.partial ? '아직 90일치가 쌓이지 않아 실제 90일보다 적게 계산됩니다.' : '일별 도달을 더한 기간 합계입니다.'
+    });
+    rows.push({
+      key: 'views30', group: '도달 · 조회', label: '최근 30일 조회수',
+      pub: metricText(metricByLabel(m, '최근 30일 조회수')) || '공개 안 함',
+      latest: a30 && a30.views != null ? fmt(a30.views) + '회' : '—',
+      can: !!(a30 && a30.views != null),
+      note: a30 && a30.views_source === 'range_total' ? '기간 합계(total_value)로 받은 값입니다.' : '일별 조회수를 더한 값입니다.'
+    });
+    rows.push({
+      key: 'views90', group: '도달 · 조회', label: '최근 90일 조회수',
+      pub: metricText(metricByLabel(m, '최근 90일 조회수')) || '공개 안 함',
+      latest: a90 && a90.views != null ? fmt(a90.views) + '회' : '—',
+      can: !!(a90 && a90.views != null),
+      note: a90 && a90.views == null ? '일별 조회수가 60일 이상 쌓인 뒤 제공됩니다.' : '일별 조회수를 더한 값입니다.'
+    });
+
+    var pv = (s.metrics.range_totals && s.metrics.range_totals.profile_views != null)
+      ? s.metrics.range_totals.profile_views
+      : dailySum('profile_views', 30);
+    rows.push({
+      key: 'profile_views', group: '도달 · 조회', label: '최근 30일 프로필 방문',
+      pub: metricText(metricByLabel(m, '최근 30일 프로필 방문')) || '공개 안 함',
+      latest: pv != null ? fmt(pv) + '회' : '—',
+      can: pv != null,
+      note: 'profile_views 지표가 지원될 때만 표시됩니다.'
+    });
+
+    var g = genderShare(st.audience && st.audience.gender);
+    var pubG = aud.gender && aud.gender.rows && aud.gender.rows[0];
+    rows.push({
+      key: 'gender', group: '타깃 분포', label: '팔로워 성별 분포',
+      pub: pubG ? '여 ' + pubG.female + '% · 남 ' + pubG.male + '%' : '공개 안 함',
+      latest: g ? '여 ' + g.female + '% · 남 ' + g.male + '%' : '—',
+      can: !!g,
+      note: '성별 미상(U)을 제외한 F·M 비율입니다.'
+    });
+
+    var age = topAgeBand(st.audience && st.audience.age);
+    var pubA = aud.ageHighlights && aud.ageHighlights[0];
+    rows.push({
+      key: 'age', group: '타깃 분포', label: '핵심 소비자 연령층',
+      pub: pubA ? pubA.value : '공개 안 함',
+      latest: age ? age.label + (age.share != null ? ' (' + age.share + '%)' : '') : '—',
+      can: !!age,
+      note: '팔로워 인구통계에서 가장 큰 연령대입니다.'
+    });
+
+    var region = regionRowsFrom(st.audience && st.audience.city, 3);
+    var pubR = aud.region && aud.region.groups && aud.region.groups[0] && aud.region.groups[0].rows;
+    rows.push({
+      key: 'region', group: '타깃 분포', label: '팔로워 주요 지역',
+      pub: pubR && pubR.length
+        ? pubR.slice(0, 3).map(function (r) { return r.name + ' ' + Number(r.value).toFixed(1) + '%'; }).join(' · ')
+        : '공개 안 함',
+      latest: region && region.length
+        ? region.slice(0, 3).map(function (r) { return r.name + ' ' + r.value.toFixed(1) + '%'; }).join(' · ')
+        : '—',
+      can: !!region,
+      note: '지역을 알 수 있는 팔로워 기준 비율입니다.'
+    });
+
+    return rows;
+  }
+
+  /** 반영할 항목을 모아 저장용 패치를 만듭니다 */
+  function buildInsightPatch(keys) {
+    var s = igSummary();
+    var d = clone(S.draft || {});
+    var perf = d.performance || {};
+    perf.metrics = Array.isArray(perf.metrics) ? perf.metrics : [];
+    var aud = d.audience || {};
+    var applied = [];
+    var chips = { reach90: null, region: null, age: null };
+
+    function has(k) { return keys.indexOf(k) !== -1; }
+    function put(label, obj) {
+      var hit = null;
+      for (var i = 0; i < perf.metrics.length; i++) {
+        if (perf.metrics[i] && perf.metrics[i].label === label) { hit = perf.metrics[i]; break; }
+      }
+      if (hit) Object.assign(hit, obj);
+      else perf.metrics.push(Object.assign({ label: label, level: 'sub' }, obj));
+    }
+    function count(key, label, n, suffix, note) {
+      if (!has(key) || n == null) return false;
+      var mm = manMetric(n, suffix);
+      if (!mm) return false;
+      put(label, { value: mm.value, unit: mm.unit, decimals: mm.decimals, approx: false, note: note || '' });
+      applied.push(label);
+      return true;
+    }
+
+    if (has('followers') && s.st.followers_count != null) {
+      var fm = followerMetric(s.st.followers_count);
+      if (fm) {
+        put('인스타그램 팔로워', { value: fm.value, unit: fm.unit, decimals: fm.decimals, approx: false });
+        applied.push('팔로워');
+      }
+    }
+
+    count('reach30', '최근 30일 도달 계정', s.a30 && s.a30.reach, '', '최근 30일(Instagram)');
+    if (count('reach90', '최근 90일 도달 계정', s.a90 && s.a90.reach, '',
+      s.a90 && s.a90.partial ? '수집 ' + s.a90.days + '일분(부분)' : '최근 90일(Instagram)')) {
+      chips.reach90 = '최근 90일 도달 ' + (Number(s.a90.reach) / 10000).toFixed(1) + '만';
+    }
+    count('views30', '최근 30일 조회수', s.a30 && s.a30.views, ' 회', '최근 30일(Instagram)');
+    count('views90', '최근 90일 조회수', s.a90 && s.a90.views, ' 회', '최근 90일(Instagram)');
+    var pv = (s.metrics.range_totals && s.metrics.range_totals.profile_views != null)
+      ? s.metrics.range_totals.profile_views
+      : dailySum('profile_views', 30);
+    count('profile_views', '최근 30일 프로필 방문', pv, '', '최근 30일(Instagram)');
+
+    if (has('gender')) {
+      var g = genderShare(s.st.audience && s.st.audience.gender);
+      if (g) {
+        if (!aud.gender) aud.gender = { title: '성별 분포', caption: '팔로워 기준', rows: [] };
+        if (!Array.isArray(aud.gender.rows)) aud.gender.rows = [];
+        var grow = aud.gender.rows[0] || { label: '팔로워' };
+        grow.label = grow.label || '팔로워';
+        grow.female = g.female;
+        grow.male = g.male;
+        aud.gender.rows[0] = grow;
+        applied.push('성별 분포');
+      }
+    }
+
+    if (has('age')) {
+      var age = topAgeBand(s.st.audience && s.st.audience.age);
+      if (age) {
+        if (!Array.isArray(aud.ageHighlights) || !aud.ageHighlights.length) {
+          aud.ageHighlights = [{ label: '핵심 소비자 연령층' }];
+        }
+        aud.ageHighlights[0] = Object.assign({}, aud.ageHighlights[0], {
+          label: aud.ageHighlights[0].label || '핵심 소비자 연령층',
+          value: age.label
+        });
+        applied.push('연령층');
+        chips.age = '핵심 ' + age.label;
+      }
+    }
+
+    if (has('region')) {
+      var region = regionRowsFrom(s.st.audience && s.st.audience.city, 3);
+      if (region) {
+        if (!aud.region) aud.region = { title: '지역 분포', caption: '주요 지역 기준 · 서울 강조', groups: [] };
+        if (!Array.isArray(aud.region.groups)) aud.region.groups = [];
+        var grp = aud.region.groups[0] || { label: '팔로워 주요 지역', rows: [] };
+        grp.label = grp.label || '팔로워 주요 지역';
+        grp.rows = region;
+        aud.region.groups[0] = grp;
+        applied.push('지역 분포');
+        chips.region = '서울 팔로워 ' + region[0].value.toFixed(1) + '%';
+      }
+    }
+
+    /* 히어로 칩 — 새 값과 어긋나는 문구만 조용히 맞춥니다 */
+    if ((chips.reach90 || chips.region || chips.age) && d.hero && Array.isArray(d.hero.chips)) {
+      d.hero.chips = d.hero.chips.map(function (c) {
+        var t = String(c);
+        if (/^최근 90일 도달/.test(t) && chips.reach90) return chips.reach90;
+        if (/^서울 팔로워/.test(t) && chips.region) return chips.region;
+        if (/^핵심 \d/.test(t) && chips.age) return chips.age;
+        return c;
+      });
+    }
+
+    d.performance = perf;
+    d.audience = aud;
+    return { draft: d, applied: applied };
+  }
+
+  async function applyInsights(keys, okMsg) {
+    if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return false; }
+    var built = buildInsightPatch(keys);
+    if (!built.applied.length) {
+      toast('반영할 수집 수치가 없습니다. 인스타 자동 수집이 먼저 실행되어야 합니다.', 'error');
+      return false;
+    }
+    var d = built.draft;
+    prepareListsForSave(d);
+    var patch = channelPatch(d);
+    patch.metrics_published_at = new Date().toISOString();
+    try {
+      var row = await B.api.saveChannel(patch);
+      S.channel = row;
+      S.draft = clone(row);
+      ensureDraftShape();
+      renderTopState();
+      renderView();
+      toast((okMsg || (built.applied.join(' · ') + ' 반영 완료')) + ' — 공개 페이지에 바로 적용됩니다.', 'ok');
+      return true;
+    } catch (e) {
+      toast(errText(e), 'error');
+      return false;
+    }
+  }
+
+  /* ---------- 콘텐츠: 개별 승인 ---------- */
+
+  function syncedDiff(it) {
+    var sm = it && it.synced_metrics;
+    if (!sm || typeof sm !== 'object') return [];
+    return ['views', 'reach', 'likes', 'comments', 'saves', 'shares'].filter(function (k) {
+      if (sm[k] == null) return false;
+      if (it[k] == null) return true;
+      return Number(sm[k]) !== Number(it[k]);
+    });
+  }
+
+  function syncedPatch(it) {
+    var sm = it.synced_metrics || {};
+    var patch = {};
+    ['views', 'reach', 'likes', 'comments', 'saves', 'shares'].forEach(function (k) {
+      if (sm[k] != null) patch[k] = sm[k];
+    });
+    if (!it.thumb_url && sm.thumb_url) patch.thumb_url = sm.thumb_url;
+    patch.metrics_updated_at = sm.synced_at ? String(sm.synced_at).slice(0, 10) : today();
+    return patch;
+  }
+
+  function syncedPendingCount() {
+    return S.items.filter(function (i) { return syncedDiff(i).length > 0; }).length;
+  }
+
+  async function applySyncedItems(ids, confirmed) {
+    var list = (ids || []).map(function (id) {
+      return S.items.filter(function (x) { return x.id === id; })[0];
+    }).filter(function (it) { return it && syncedDiff(it).length > 0; });
+    if (!list.length) { toast('반영할 최신 수집 수치가 없습니다.', 'error'); return; }
+
+    if (!confirmed && list.length > 1) {
+      var ok = await confirmBox(
+        '<b>' + list.length + '개 콘텐츠</b>의 공개 수치를 인스타 최신 수집 값으로 바꿉니다.<br>' +
+        '제목·브랜드·카테고리·협업 구분·공개 여부·지표 공개 설정은 그대로 두고 조회·도달·저장·공유만 반영합니다.',
+        '수치 반영');
+      if (!ok) return;
+    }
+
+    var done = 0, failed = 0;
+    toast(list.length + '건 수치 반영 중…');
+    for (var i = 0; i < list.length; i++) {
+      try {
+        await B.api.updateRow('portfolio_items', list[i].id, syncedPatch(list[i]));
+        done++;
+      } catch (e) {
+        failed++;
+      }
+    }
+    toast(done + '건의 공개 수치를 반영했습니다.' + (failed ? ' (' + failed + '건 실패)' : ''), failed ? 'error' : 'ok');
+    await loadData({ silent: true });
+    renderView();
+  }
+
+  /* ---------- 자동 수집 · 공개 반영 상태 패널 ---------- */
+
+  function tokenLabel(token) {
+    if (!token) return '—';
+    if (token.expires_at) {
+      return '만료 ' + String(token.expires_at).slice(0, 10) +
+        (token.days_left != null ? ' (' + token.days_left + '일 남음)' : '');
+    }
+    if (token.valid === true) return '장기 토큰 · 만료 없음';
+    if (token.note) return String(token.note);
+    return '—';
+  }
+
+  function syncPanel() {
+    var s = igSummary();
+    var token = s.token || {};
+    var rows = insRows();
+    var canAll = rows.filter(function (r) { return r.can; }).length;
+    var pending = syncedPendingCount();
+    var detail = s.st.metrics || {};
+    var supported = detail.supported || {};
+    var metricNotes = (detail.notes || []).slice(0, 4);
+
+    var statusPill = s.status === 'ok'
+      ? '<span class="pill pill--ok">수집 정상</span>'
+      : s.status === 'error'
+        ? '<span class="pill pill--danger">수집 오류</span>'
+        : '<span class="pill pill--muted">수집 기록 없음</span>';
+
+    var html = '<div class="card sync-card">' +
+      '<div class="card-head"><h2>자동 수집 · 공개 반영 상태</h2>' + statusPill + '</div>' +
+      '<div class="sync-grid">' +
+        '<div class="sync-cell"><span>마지막 자동 수집</span><b>' + esc(s.last ? dtText(s.last) : '아직 없음') + '</b>' +
+          '<i>' + (s.st.collected != null ? '게시물 ' + fmt(s.st.collected) + '건 · 새 ' + fmt(s.st.new_items || 0) + '건' : 'GitHub Actions 매일 06:00') + '</i></div>' +
+        '<div class="sync-cell"><span>공개 데이터 반영</span><b>' + esc(s.published ? dtText(s.published) : '반영 기록 없음') + '</b>' +
+          '<i>관리자가 승인한 시각</i></div>' +
+        '<div class="sync-cell"><span>승인 대기 콘텐츠</span><b>' + fmt(pending) + '건</b>' +
+          '<i>' + (pending ? '콘텐츠 관리에서 수치를 반영하세요' : '모두 최신 상태') + '</i></div>' +
+        '<div class="sync-cell"><span>토큰</span><b>' + esc(tokenLabel(token)) + '</b>' +
+          '<i>' + esc(token.source === 'token_override' ? 'DB 보관 토큰 사용 중' : token.source === 'refreshed' ? '이번 실행에서 연장됨' : 'GitHub Secrets 토큰') + '</i></div>' +
+      '</div>';
+
+    if (s.error) {
+      html += '<div class="alert alert--error" style="margin-top:12px"><b>마지막 수집 오류</b><br>' + esc(s.error) + '</div>';
+    }
+    if (token.note && /실패|확인|없/.test(token.note)) {
+      html += '<div class="alert alert--info" style="margin-top:12px"><b>토큰 점검</b> — ' + esc(token.note) + '</div>';
+    }
+    if (!s.last) {
+      html += '<div class="alert alert--info" style="margin-top:12px">아직 자동 수집 기록이 없습니다. <b>인스타그램 연동</b> 메뉴의 1회 설정을 마치고 수집을 한 번 실행해 주세요.</div>';
+    }
+
+    /* 비교 표 */
+    html += '<div class="cmp-head">' +
+      '<div><h3>공개 중 수치 vs 인스타 최신 수집</h3><p class="card-sub">항목별로 반영하거나 전체를 한 번에 반영할 수 있습니다. 반영 전에는 공개 페이지 수치가 바뀌지 않습니다.</p></div>' +
+      '<button class="btn btn--solid btn--xs" type="button" data-act="apply-insight-all"' + (canAll ? '' : ' disabled') + '>전체 지표 일괄 반영' + (canAll ? ' (' + canAll + ')' : '') + '</button>' +
+    '</div>';
+
+    html += '<div class="table-wrap"><table class="table cmp-table"><thead><tr><th>지표</th><th>현재 공개</th><th>인스타 최신 수집</th><th class="cmp-act-col">반영</th></tr></thead><tbody>';
+    var lastGroup = '';
+    rows.forEach(function (r) {
+      if (r.group !== lastGroup) {
+        html += '<tr class="cmp-group"><td colspan="4">' + esc(r.group) + '</td></tr>';
+        lastGroup = r.group;
+      }
+      html += '<tr>' +
+        '<td><b>' + esc(r.label) + '</b>' + (r.note ? '<span class="cmp-note">' + esc(r.note) + '</span>' : '') + '</td>' +
+        '<td class="cmp-pub">' + esc(r.pub) + '</td>' +
+        '<td class="cmp-new' + (r.warn ? ' is-warn' : '') + '">' + esc(r.latest) + '</td>' +
+        '<td class="cmp-act-col">' +
+          (r.can
+            ? '<button class="btn btn--xs" type="button" data-act="apply-insight" data-val="' + esc(r.key) + '">반영</button>'
+            : '<span class="hint">값 없음</span>') +
+        '</td>' +
+      '</tr>';
+    });
+    html += '</tbody></table></div>';
+
+    if (metricNotes.length) {
+      html += '<p class="hint" style="margin-top:10px">수집 메모 — ' + metricNotes.map(esc).join(' · ') + '</p>';
+    }
+    if (supported && Object.keys(supported).length) {
+      var labels = { follower_count: '팔로워', reach: '도달', views: '조회수', profile_views: '프로필 방문', accounts_engaged: '참여 계정' };
+      html += '<p class="hint">지표 수집 방식 — ' + Object.keys(supported).map(function (k) {
+        var v = supported[k];
+        var state = v === 'unsupported' ? '미지원' : v === 'empty' ? '값 없음' : v;
+        return (labels[k] || k) + ' ' + state;
+      }).join(' · ') + '</p>';
+    }
+
+    html += '</div>';
+    return html;
+  }
+
+  function sparkline(rows, key, label) {
+    var vals = rows.map(function (r) { return r[key]; })
+      .filter(function (v) { return v != null; })
+      .map(Number);
+    if (!vals.length) {
+      return '<div class="spark"><span>' + esc(label) + '</span><p class="hint" style="margin:6px 0 0">수집 값 없음</p></div>';
+    }
+    var max = Math.max.apply(null, vals);
+    var min = Math.min.apply(null, vals);
+    var w = 240, h = 44;
+    var step = vals.length > 1 ? w / (vals.length - 1) : 0;
+    var pts = vals.map(function (v, i) {
+      var y = h - 3 - ((v - min) / ((max - min) || 1)) * (h - 10);
+      return (i * step).toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    return '<div class="spark"><span>' + esc(label) + '</span>' +
+      '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+        '<polyline points="' + pts + '" fill="none" stroke="currentColor" stroke-width="1.8" vector-effect="non-scaling-stroke"/>' +
+      '</svg><b>' + fmt(vals[vals.length - 1]) + '</b></div>';
+  }
+
+  function dailyTrendCard() {
+    var rows = (S.daily || []).slice(-14);
+    if (!rows.length) {
+      return '<div class="card"><div class="card-head"><h2>일별 수집 추이</h2><span class="card-sub">ig_daily_metrics</span></div>' +
+        '<p class="card-sub">아직 일별 기록이 없습니다. 자동 수집이 한 번 실행되면 날짜별 팔로워·도달·조회수가 쌓입니다.</p></div>';
+    }
+    var html = '<div class="card"><div class="card-head"><h2>일별 수집 추이</h2>' +
+      '<span class="card-sub">최근 ' + rows.length + '일 · ig_daily_metrics</span></div>' +
+      '<div class="spark-grid">' +
+        sparkline(rows, 'reach', '도달') +
+        sparkline(rows, 'views', '조회수') +
+        sparkline(rows, 'profile_views', '프로필 방문') +
+      '</div>' +
+      '<div class="table-wrap" style="margin-top:14px"><table class="table"><thead><tr>' +
+        '<th>날짜</th><th class="num">팔로워</th><th class="num">도달</th><th class="num">조회수</th><th class="num">프로필 방문</th>' +
+      '</tr></thead><tbody>';
+    rows.slice().reverse().forEach(function (r) {
+      html += '<tr><td>' + esc(r.metric_date) + '</td>' +
+        '<td class="num">' + fmt(r.followers_count) + '</td>' +
+        '<td class="num">' + fmt(r.reach) + '</td>' +
+        '<td class="num">' + fmt(r.views) + '</td>' +
+        '<td class="num">' + fmt(r.profile_views) + '</td></tr>';
+    });
+    html += '</tbody></table></div>' +
+      '<p class="hint">값이 없는 날짜는 — 로 표시됩니다. 조회수는 Meta API 가 total_value 방식으로만 제공하는 경우 하루 단위로 다시 조회해 채웁니다.</p></div>';
+    return html;
+  }
+
   /* ---------- 2. 채널 인사이트 ---------- */
   function viewInsights() {
     if (S.setupIssue) return pageHead('채널 인사이트', '성과 수치와 타깃 분포를 수정합니다.') + setupCard();
@@ -435,10 +1023,13 @@
     var p = S.draft.performance || {};
     var a = S.draft.audience || {};
     var html = pageHead('채널 인사이트',
-      '성과 수치·기준일·성별/지역 분포를 고칩니다. 저장하면 공개 페이지 숫자와 그래프가 바로 바뀝니다.',
-      '<button class="btn btn--solid" type="button" data-act="save-insights">저장</button>');
+      '자동 수집된 최신 수치와 공개 중인 수치를 비교하고, 반영할 항목만 골라 승인합니다. 승인 전에는 공개 페이지 수치가 바뀌지 않습니다.',
+      '<button class="btn btn--solid" type="button" data-act="save-insights">직접 수정 저장</button>');
 
-    html += '<div class="card"><div class="card-head"><h2>기준 정보</h2></div><div class="form-row form-row--3">' +
+    html += syncPanel();
+    html += dailyTrendCard();
+
+    html += '<div class="card"><div class="card-head"><h2>직접 수정</h2><span class="card-sub">승인 없이 공개 수치를 직접 고칩니다</span></div><div class="form-row form-row--3">' +
       f('기준일 (표시용)', tf('as_of', S.draft.as_of, '2026.12.07')) +
       f('출처', tf('source', S.draft.source, 'Instagram Insights')) +
       f('페이지 라벨', tf('label', S.draft.label, 'MEDIA KIT 2026')) +
@@ -529,6 +1120,8 @@
       if (S.filter.collab !== 'all' && (it.collab || '') !== S.filter.collab) return false;
       if (S.filter.pub === 'pending') {
         if (it.is_public || it.sync_source !== 'instagram') return false;
+      } else if (S.filter.pub === 'synced') {
+        if (!syncedDiff(it).length) return false;
       } else if (S.filter.pub !== 'all' && String(!!it.is_public) !== S.filter.pub) return false;
       return true;
     });
@@ -560,7 +1153,7 @@
       '</select>' +
       '<select id="ftype"><option value="all">모든 형식</option><option value="reels"' + (S.filter.type === 'reels' ? ' selected' : '') + '>릴스</option><option value="cardnews"' + (S.filter.type === 'cardnews' ? ' selected' : '') + '>카드뉴스</option></select>' +
       '<select id="fcollab"><option value="all">협업 전체</option><option value="paid"' + (S.filter.collab === 'paid' ? ' selected' : '') + '>유료</option><option value="editorial"' + (S.filter.collab === 'editorial' ? ' selected' : '') + '>일반 취재</option><option value=""' + (S.filter.collab === '' ? ' selected' : '') + '>미지정</option></select>' +
-      '<select id="fpub"><option value="all">공개 전체</option><option value="true"' + (S.filter.pub === 'true' ? ' selected' : '') + '>공개만</option><option value="pending"' + (S.filter.pub === 'pending' ? ' selected' : '') + '>비공개(인스타 수집 대기)</option><option value="false"' + (S.filter.pub === 'false' ? ' selected' : '') + '>비공개만</option></select>' +
+      '<select id="fpub"><option value="all">공개 전체</option><option value="true"' + (S.filter.pub === 'true' ? ' selected' : '') + '>공개만</option><option value="pending"' + (S.filter.pub === 'pending' ? ' selected' : '') + '>비공개(인스타 수집 대기)</option><option value="synced"' + (S.filter.pub === 'synced' ? ' selected' : '') + '>최신 수집 수치 있음</option><option value="false"' + (S.filter.pub === 'false' ? ' selected' : '') + '>비공개만</option></select>' +
       '<span class="grow"></span><span class="card-sub">' + list.length + '개 표시 / 전체 ' + S.items.length + '개</span>' +
     '</div>';
 
@@ -569,6 +1162,15 @@
       html += '<div class="alert alert--info" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
         '<span style="flex:1;min-width:220px"><b>인스타 수집 대기 ' + pendAll.length + '건</b> — 자동 수집된 콘텐츠는 비공개로 저장됩니다. 공개할 항목을 골라 <b>선택 공개</b>를 누르세요.</span>' +
         '<button class="btn btn--xs btn--solid" type="button" data-act="select-pending">대기 ' + pendAll.length + '건 선택</button>' +
+      '</div>';
+    }
+
+    var syncAll = S.items.filter(function (i) { return syncedDiff(i).length; });
+    if (syncAll.length) {
+      html += '<div class="alert alert--info" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
+        '<span style="flex:1;min-width:220px"><b>최신 수집 수치 ' + syncAll.length + '건</b> — 공개 중인 수치와 인스타 최신 값이 다릅니다. 승인한 항목만 공개 페이지에 반영됩니다.</span>' +
+        '<button class="btn btn--xs" type="button" data-act="select-synced">대상 선택</button>' +
+        '<button class="btn btn--xs btn--solid" type="button" data-act="apply-all-synced">' + syncAll.length + '건 수치 반영</button>' +
       '</div>';
     }
 
@@ -584,6 +1186,7 @@
         '<span class="dot-sep">|</span>' +
         '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="1">선택 공개</button>' +
         '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="0">선택 비공개</button>' +
+        '<button class="btn btn--xs btn--solid" type="button" data-act="bulk-synced">선택 수치 반영</button>' + +
         '<button class="btn btn--xs btn--danger" type="button" data-act="bulk-del">삭제</button>' +
         '<button class="btn btn--xs" type="button" data-act="bulk-clear">선택 해제</button>' +
       '</div>';
@@ -603,13 +1206,21 @@
       ? '<img src="' + esc(it.thumb_url) + '" alt="" loading="lazy">'
       : 'NO<br>IMAGE';
     var meta = [];
+    var diffs = syncedDiff(it);
     meta.push('<span class="chip">' + (it.type === 'reels' ? '릴스' : it.type === 'cardnews' ? '카드뉴스' : '형식 미지정') + '</span>');
     if (it.collab === 'paid') meta.push('<span class="chip chip--paid">유료</span>');
     if (it.collab === 'editorial') meta.push('<span class="chip">일반 취재</span>');
     if (it.sync_source === 'instagram') meta.push('<span class="chip chip--ig">인스타 자동</span>');
     else meta.push('<span class="chip">수동</span>');
     (it.categories || []).forEach(function (c) { meta.push('<span class="chip">' + esc(c) + '</span>'); });
-    meta.push('<span>조회 ' + fmt(it.views) + '</span>');
+    if (diffs.length) {
+      meta.push('<span class="chip chip--new">최신 수집 수치 있음</span>');
+      if (it.synced_metrics && it.synced_metrics.views != null) {
+        meta.push('<span>최신 조회 ' + fmt(it.synced_metrics.views) + '</span>');
+      }
+    } else {
+      meta.push('<span>조회 ' + fmt(it.views) + '</span>');
+    }
     meta.push('<span>순서 ' + (it.sort_order || 0) + '</span>');
     meta.push('<span class="' + (it.is_public ? 'chip chip--on' : 'chip chip--off') + '">' + (it.is_public ? '공개' : '비공개') + '</span>');
 
@@ -623,6 +1234,7 @@
         '<div class="r-meta">' + meta.join('') + '</div>' +
       '</div>' +
       '<div class="r-actions">' +
+        (diffs.length ? '<button class="btn btn--xs btn--solid" type="button" data-act="item-synced" data-id="' + esc(it.id) + '" title="최신 수집 수치 반영">수치 반영</button>' : '') +
         '<button class="mini-btn" type="button" data-act="item-up" data-id="' + esc(it.id) + '" title="위로">↑</button>' +
         '<button class="mini-btn" type="button" data-act="item-down" data-id="' + esc(it.id) + '" title="아래로">↓</button>' +
         '<button class="mini-btn" type="button" data-act="item-pin" data-id="' + esc(it.id) + '" title="대표 상단 고정">' + (it.pinned ? '★' : '☆') + '</button>' +
@@ -976,6 +1588,8 @@
     html += '<div class="table-wrap"><table class="table"><tbody>' +
       '<tr><th style="width:170px">마지막 수집</th><td>' + esc(dtText(lastSync)) +
         (runUrl ? ' · <a class="link" href="' + esc(runUrl) + '" target="_blank" rel="noopener">실행 로그</a>' : '') + '</td></tr>' +
+      '<tr><th>공개 데이터 반영</th><td>' + esc(S.channel && S.channel.metrics_published_at ? dtText(S.channel.metrics_published_at) : '아직 반영 기록 없음') +
+        ' <span class="card-sub">관리자가 승인한 시각</span></td></tr>' +
       '<tr><th>결과</th><td>' + (isOk ? '<b style="color:var(--ok)">정상(ok)</b>' : isErr ? '<b style="color:var(--danger)">오류(error)</b>' : '—') +
         (st.collected != null ? ' · 이번 수집 ' + fmt(st.collected) + '건 (새 ' + fmt(st.new_items || 0) + ' / 갱신 ' + fmt(st.updated_items || 0) + ')' : '') + '</td></tr>' +
       '<tr><th>팔로워 (API)</th><td>' + fmt(followers) + '</td></tr>' +
@@ -983,8 +1597,8 @@
       '<tr><th>최근 30일</th><td>도달 ' + (a30 ? fmt(a30.reach) : '—') + ' · 조회 ' + (a30 ? fmt(a30.views) : '—') +
         (a30 && a30.days ? ' <span class="card-sub">(' + a30.days + '일분)</span>' : '') + '</td></tr>' +
       '<tr><th>최근 90일</th><td>도달 ' + (a90 ? fmt(a90.reach) : '—') + ' · 조회 ' + (a90 ? fmt(a90.views) : '—') + '</td></tr>' +
-      '<tr><th>토큰</th><td>' +
-        (token.expires_at ? '만료 ' + esc(String(token.expires_at).slice(0, 10)) + (token.days_left != null ? ' (' + token.days_left + '일 남음)' : '') : (token.valid === true ? '장기 토큰 · 만료 없음' : (token.note ? esc(token.note) : '—'))) +
+      '<tr><th>토큰</th><td>' + esc(tokenLabel(token)) +
+        (token.source ? ' <span class="card-sub">' + esc(token.source === 'token_override' ? 'DB 보관 토큰' : token.source === 'refreshed' ? '이번 실행 연장' : 'GitHub Secrets') + '</span>' : '') +
         '</td></tr>' +
       '</tbody></table></div>';
 
@@ -999,7 +1613,7 @@
     /* 수집된 콘텐츠 */
     html += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>수집된 콘텐츠</h2>' +
       '<span class="card-sub">인스타에서 가져온 항목 ' + collected.length + '건 · 공개 ' + (collected.length - pending.length) + '건 · 비공개(대기) ' + pending.length + '건</span></div>' +
-      '<p class="card-sub">새로 수집된 콘텐츠는 <b>is_public = false</b> 로 저장됩니다. 제목·브랜드·카테고리·협업 구분은 관리자가 정하고, 이후 수집은 성과 수치·썸네일·링크만 갱신합니다.</p>' +
+      '<p class="card-sub">새로 수집된 콘텐츠는 <b>is_public = false</b> 로 저장됩니다. 제목·브랜드·카테고리·협업 구분은 관리자가 정하고, 이후 수집은 <b>synced_metrics</b>(수집 전용 수치)만 갱신합니다. 공개 수치는 콘텐츠 관리에서 <b>수치 반영</b>을 눌러야 바뀝니다.</p>' +
       '<div class="btn-row" style="margin-top:12px">' +
         '<button class="btn btn--solid" type="button" data-act="go-pending"' + (pending.length ? '' : ' disabled') + '>비공개(수집 대기) ' + pending.length + '건 보기</button>' +
         '<button class="btn" type="button" data-act="nav" data-val="contents">콘텐츠 관리로</button>' +
@@ -1018,7 +1632,7 @@
           rows.slice(0, 6).map(function (r) { return esc(r.key) + ' <b>' + fmt(r.value) + '</b>'; }).join(' · ') +
           '</td></tr>';
       });
-      html += '</tbody></table></div><p class="hint">참고용입니다. 미디어킷에 보이는 수치는 [채널 인사이트]에서 관리합니다.</p></div>';
+      html += '</tbody></table></div><p class="hint">참고용입니다. 미디어킷에 보이는 수치는 [채널 인사이트]의 비교 표에서 항목별로 반영할 수 있습니다.</p></div>';
     }
 
     /* 1회 설정 */
@@ -1122,6 +1736,23 @@
     };
   }
 
+  function syncedBox(it) {
+    var sm = it.synced_metrics || {};
+    var diffs = syncedDiff(it);
+    var labels = { views: '조회수', reach: '도달 계정', likes: '좋아요', comments: '댓글', saves: '저장', shares: '공유' };
+    var rows = diffs.map(function (k) {
+      return '<tr><td>' + labels[k] + '</td><td class="num">' + fmt(it[k]) + '</td><td class="num"><b>' + fmt(sm[k]) + '</b></td></tr>';
+    }).join('');
+    return '<div class="synced-box">' +
+      '<div class="synced-head"><b>최신 수집 수치 있음</b><span>' + esc(sm.synced_at ? dtText(sm.synced_at) : '') + '</span></div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>지표</th><th class="num">현재 공개</th><th class="num">최신 수집</th></tr></thead><tbody>' +
+        rows + '</tbody></table></div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+        '<button class="btn btn--xs btn--solid" type="button" data-act="item-synced" data-id="' + esc(it.id) + '">수치 반영</button>' +
+        '<span class="hint">제목·브랜드·카테고리·공개 여부는 그대로 둡니다.</span>' +
+      '</div></div>';
+  }
+
   function openItemModal(item, isNew) {
     var it = item || blankItem();
     var cats = (S.draft && S.draft.categories) || [];
@@ -1162,6 +1793,8 @@
           '<label class="btn btn--xs" style="cursor:pointer;flex:none">업로드<input type="file" accept="image/*" data-upload="item-thumb" hidden></label></div>') +
       '</div>' +
       '<div id="thumbPreview" style="margin:-4px 0 10px">' + (it.thumb_url ? '<img src="' + esc(it.thumb_url) + '" alt="" style="width:120px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : '') + '</div>' +
+
+      (it.id && syncedDiff(it).length ? syncedBox(it) : '') +
 
       '<div class="divider"></div><p style="font-size:12.5px;font-weight:600;margin-bottom:10px">성과 지표</p>' +
       '<div class="form-row form-row--3">' +
@@ -2284,6 +2917,51 @@
         if (pend.length) toast(pend.length + '건을 선택했습니다. 위의 [선택 공개]를 누르면 한 번에 공개됩니다.', 'ok');
         break;
       }
+      case 'select-synced': {
+        var syn = S.items.filter(function (x) { return syncedDiff(x).length; });
+        S.selected = {};
+        syn.forEach(function (x) { S.selected[x.id] = true; });
+        renderView();
+        if (syn.length) toast(syn.length + '건을 선택했습니다. [선택 수치 반영]으로 한 번에 반영할 수 있습니다.', 'ok');
+        break;
+      }
+      case 'item-synced': {
+        var itsy = S.items.find(function (x) { return x.id === id; });
+        if (!itsy) break;
+        try {
+          await B.api.updateRow('portfolio_items', id, syncedPatch(itsy));
+          closeModal();
+          toast('최신 수집 수치를 반영했습니다.', 'ok');
+          await loadData({ silent: true });
+          renderView();
+        } catch (err) { toast(errText(err), 'error'); }
+        break;
+      }
+      case 'bulk-synced':
+        await applySyncedItems(Object.keys(S.selected));
+        break;
+      case 'apply-all-synced': {
+        var allSynced = S.items.filter(function (x) { return syncedDiff(x).length; });
+        await applySyncedItems(allSynced.map(function (x) { return x.id; }));
+        break;
+      }
+
+      /* 인사이트 승인 반영 */
+      case 'apply-insight':
+        await applyInsights([v]);
+        break;
+      case 'apply-insight-all': {
+        var keys = insRows().filter(function (r) { return r.can; }).map(function (r) { return r.key; });
+        await applyInsights(keys, '전체 지표 ' + keys.length + '개를 공개 데이터에 반영했습니다.');
+        break;
+      }
+      case 'go-synced':
+        S.view = 'contents';
+        S.filter.pub = 'synced';
+        S.selected = {};
+        renderView();
+        window.scrollTo({ top: 0 });
+        break;
 
       /* 백업 */
       case 'export-json': exportJson(); break;

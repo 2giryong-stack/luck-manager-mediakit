@@ -5,7 +5,8 @@
    여러 번 실행해도 안전하도록(create table if not exists, add column
    if not exists, drop policy if exists, on conflict do nothing)
    작성했습니다. 이미 2단계 DB 라면 이 파일을 다시 실행하거나
-   supabase/migration-stage3.sql 만 실행해도 됩니다(결과 동일).
+   supabase/migration-stage3.sql · migration-stage4-approval.sql 만
+   실행해도 됩니다(결과 동일).
 
    구성
    1. 확장 · 공통 함수
@@ -13,6 +14,7 @@
    3. 테이블: mediakit_channels / portfolio_items / brand_partners
              / case_studies / admin_users / integration_settings
              / ig_daily_metrics(3단계 · 인스타 자동 수집)
+             synced_metrics(4단계 · 자동 수집 전용 수치) / metrics_published_at
    4. RLS 정책 (공개 읽기 / 관리자 쓰기)
    5. Storage 버킷 mediakit-assets + 정책
    6. 트리거 · 인덱스 · GRANT
@@ -96,6 +98,8 @@ create table if not exists public.mediakit_channels (
   /* 인스타 자동 수집 상태(3단계) — 마지막 수집 시각·결과 요약 */
   ig_last_synced_at timestamptz,
   ig_sync_status    jsonb not null default '{}'::jsonb,
+  /* 4단계 — 관리자가 승인해 공개 수치를 마지막으로 반영한 시각 */
+  metrics_published_at timestamptz,
   is_published  boolean not null default true,
   published_at  timestamptz,
   updated_at    timestamptz not null default now(),
@@ -136,6 +140,9 @@ create table if not exists public.portfolio_items (
   media_product_type  text,                      -- FEED / REELS / STORY …
   sync_source         text default 'manual',     -- manual | instagram
   last_synced_at      timestamptz,               -- 마지막 수집 시각
+  /* 4단계 — 자동 수집 전용 최신 수치(공개 컬럼과 분리, 관리자 승인 후 반영)
+     {views,reach,likes,comments,saves,shares,synced_at,thumb_url} */
+  synced_metrics      jsonb not null default '{}'::jsonb,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
   unique (channel_slug, slug)
@@ -147,6 +154,8 @@ alter table public.portfolio_items add column if not exists caption            t
 alter table public.portfolio_items add column if not exists media_product_type text;
 alter table public.portfolio_items add column if not exists sync_source        text default 'manual';
 alter table public.portfolio_items add column if not exists last_synced_at     timestamptz;
+alter table public.portfolio_items add column if not exists synced_metrics      jsonb not null default '{}'::jsonb;
+alter table public.mediakit_channels add column if not exists metrics_published_at timestamptz;
 
 update public.portfolio_items set sync_source = 'manual' where sync_source is null;
 
@@ -352,6 +361,7 @@ create index if not exists idx_ig_daily_channel_date
 /* ---------- 7. GRANT ----------
    RLS 정책과 별개로 테이블 권한이 필요합니다.
    · anon  : 공개 읽기 대상 4개 테이블만 SELECT
+             (portfolio_items 는 공개 컬럼만 — synced_metrics 등 제외)
              (integration_settings · ig_daily_metrics · admin_users 제외)
    · authenticated / service_role : 전 테이블 권한 부여(실제 통과는 RLS 가 결정)
    여러 번 실행해도 안전합니다. */
@@ -359,7 +369,16 @@ create index if not exists idx_ig_daily_channel_date
 grant usage on schema public to anon, authenticated, service_role;
 
 grant select on public.mediakit_channels to anon, authenticated;
-grant select on public.portfolio_items   to anon, authenticated;
+grant select on public.portfolio_items   to authenticated;
+
+/* 공개(anon)는 공개 컬럼만 — synced_metrics 등 자동 수집 전용 컬럼은 숨깁니다 */
+revoke select on public.portfolio_items from anon;
+grant select (
+  id, channel_slug, slug, title, brand, type, categories, collab, pinned, sort_order,
+  is_public, thumb_url, post_url, published_at, metrics_updated_at,
+  views, reach, likes, comments, saves, shares, non_follower_ratio,
+  campaign_goal, production_note, visible_metrics, created_at, updated_at
+) on public.portfolio_items to anon;
 grant select on public.brand_partners    to anon, authenticated;
 grant select on public.case_studies      to anon, authenticated;
 

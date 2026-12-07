@@ -151,6 +151,25 @@
         .then(function (r) { if (r.error) fail(r.error); return r.data; });
     },
 
+    /* 인스타 일별 성과(관리자 전용) — 최근 N일 추이 */
+    loadDailyMetrics: function (days) {
+      var db = need();
+      var span = Math.max(1, Math.min(60, Number(days) || 30));
+      var from = new Date(Date.now() - (span - 1) * 86400000).toISOString().slice(0, 10);
+      return db.from('ig_daily_metrics')
+        .select('*')
+        .eq('channel_slug', CONFIG.channel)
+        .gte('metric_date', from)
+        .order('metric_date', { ascending: true })
+        .then(function (r) {
+          if (r.error) {
+            if (r.error.code === 'PGRST205') return [];
+            fail(r.error);
+          }
+          return r.data || [];
+        });
+    },
+
     /* 이미지 업로드 → 공개 URL */
     uploadImage: function (file, folder) {
       var db = need();

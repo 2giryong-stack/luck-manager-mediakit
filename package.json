@@ -1,8 +1,8 @@
 {
   "name": "luck-manager-mediakit",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "복대리 탐방 미디어킷 — 정적 사이트 · 관리자 · Instagram Graph API 자동 수집",
+  "description": "복대리 탐방 미디어킷 — 정적 사이트 · 관리자 · Instagram 자동 수집(공개/수집 분리 · 승인 반영)",
   "engines": {
     "node": ">=20"
   },

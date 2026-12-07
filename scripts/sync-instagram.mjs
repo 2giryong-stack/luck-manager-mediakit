@@ -21,15 +21,21 @@
      CHANNEL_SLUG=luck__manager
      SUPABASE_BUCKET=mediakit-assets
      IG_REFRESH_TOKEN=0         1 이면 토큰 연장(fb_exchange_token) 강제
-     IG_TOKEN_REFRESH_DAYS=7    만료가 이 일수 이내면 연장 시도
+     IG_TOKEN_REFRESH_DAYS=30   만료가 이 일수 이내면 60일 장기 토큰으로 연장 시도
      IG_GRAPH_BASE / IG_GRAPH_VERSION   (테스트용) 기본 graph.facebook.com / v21.0
 
    ▸ 액세스 토큰·서비스 키는 절대 출력하지 않습니다(로그에서 ***).
    ▸ 새로 발견된 게시물은 is_public = false 로 저장합니다.
      관리자가 /admin/ 콘텐츠 관리에서 골라 공개합니다.
-   ▸ 이미 DB 에 있는 행은 수치·썸네일·링크·동기화 시각만 갱신합니다.
-     제목·브랜드·카테고리·협업·공개 여부·고정·캠페인 목적·제작 메모·
-     지표 공개 설정은 관리자 값을 그대로 둡니다.
+   ▸ 공개 데이터와 자동 수집 데이터를 분리합니다(4단계).
+     · 이미 DB 에 있는 행은 synced_metrics · caption · post_url · last_synced_at 만 갱신합니다.
+       공개 수치(views·reach·likes·comments·saves·shares)와 thumb_url(값이 있을 때),
+       제목·브랜드·카테고리·협업·공개 여부·고정·캠페인 목적·제작 메모·지표 공개 설정은
+       관리자 값 그대로 두며, 관리자가 승인해야 공개 페이지 수치가 바뀝니다.
+     · mediakit_channels 는 ig_last_synced_at · ig_sync_status 만 갱신합니다.
+   ▸ 60일 장기 토큰을 자동 연장해 integration_settings.instagram.token_override
+     (관리자 전용, anon 접근 불가) 에 보관합니다 — GitHub Secrets 를 바꿀 수 없는
+     한계를 넘어 다음 실행도 같은 토큰으로 이어집니다.
    ============================================================ */
 
 import { writeFile } from 'node:fs/promises';
@@ -65,7 +71,7 @@ const CFG = {
   thumbs: flag(process.env.SYNC_THUMBS, true),
   forceThumbs: flag(process.env.SYNC_THUMBS_FORCE, false),
   refreshToken: flag(process.env.IG_REFRESH_TOKEN, false),
-  refreshDays: clamp(num(process.env.IG_TOKEN_REFRESH_DAYS, 7), 0, 60),
+  refreshDays: clamp(num(process.env.IG_TOKEN_REFRESH_DAYS, 30), 0, 60),
   dailyDays: clamp(num(process.env.IG_DAILY_DAYS, 30), 1, 30),
   from: String(process.env.SYNC_FROM || '').trim(),   // YYYY-MM-DD (선택)
   dryRun: flag(process.env.DRY_RUN, false),
@@ -175,6 +181,7 @@ async function request(url, opts = {}, meta = {}) {
 /* ---------------- Instagram Graph API ---------------- */
 
 let activeToken = CFG.token;
+let tokenSnapshot = null;
 const graphWarnings = [];
 
 function graphUrl(path, params) {
@@ -187,7 +194,12 @@ function graphUrl(path, params) {
 }
 
 async function igGet(path, params, meta = {}) {
-  const url = graphUrl(path, { ...params, access_token: activeToken });
+  return igGetAs(activeToken, path, params, meta);
+}
+
+/** activeToken 대신 지정한 토큰으로 호출(앱 토큰·교환 전 토큰 점검용) */
+async function igGetAs(token, path, params, meta = {}) {
+  const url = graphUrl(path, { ...params, access_token: token });
   const r = await request(url.toString(), { method: 'GET' }, meta);
   return r.json || {};
 }
@@ -210,59 +222,190 @@ function explainIgError(e) {
   return parts.filter(Boolean).join(' ');
 }
 
-/** 토큰 유효성 확인 + 필요할 때 장기 토큰 연장 */
-async function checkToken() {
-  const out = { checked_at: isoStamp(), valid: null, expires_at: null, scopes: null, refreshed: false, note: '' };
-  if (!CFG.appId || !CFG.appSecret) {
-    out.note = 'IG_APP_ID/IG_APP_SECRET 미설정 — 토큰 점검을 건너뜁니다.';
-    return out;
-  }
-  try {
-    const dbg = await igGet('debug_token', {
-      input_token: CFG.token,
-      access_token: CFG.appId + '|' + CFG.appSecret
-    });
-    const d = (dbg && dbg.data) || {};
-    out.valid = d.is_valid === true;
-    out.scopes = Array.isArray(d.scopes) ? d.scopes : null;
-    if (d.expires_at) {
-      out.expires_at = new Date(d.expires_at * 1000).toISOString();
+/* ---------------- 토큰 점검 · 60일 장기 토큰 자동 연장 ----------------
+   · integration_settings.instagram.token_override 는 관리자 전용(anon 읽기 불가)에
+     보관된 "이전에 연장된 토큰"입니다. 환경변수 토큰과 만료가 더 긴 쪽을 씁니다.
+   · GitHub Actions Secrets 는 스크립트가 바꿀 수 없으므로, 연장한 토큰을 DB 에
+     보관해 다음 날 실행도 끊기지 않게 이어 갑니다. (토큰은 로그·리포트에 남기지 않음)
+*/
+
+function daysUntil(iso) {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return Math.round((t - Date.now()) / 86400000);
+}
+
+/** 토큰 유효기간 확인 — 앱 액세스 토큰 → 토큰 자신 순으로 시도 */
+async function debugTokenWith(token) {
+  const tries = [];
+  if (CFG.appId && CFG.appSecret) tries.push({ via: 'app', access: CFG.appId + '|' + CFG.appSecret });
+  tries.push({ via: 'self', access: token });
+  let lastErr = null;
+  for (const t of tries) {
+    try {
+      const dbg = await igGetAs(t.access, 'debug_token', { input_token: token }, { retries: 0 });
+      if (dbg && dbg.data) return { data: dbg.data, via: t.via };
+    } catch (e) {
+      lastErr = e;
     }
-    if (d.user_id) out.user_id = String(d.user_id);
-    if (!out.valid) {
-      warn('토큰이 유효하지 않습니다. 기존 토큰으로 수집을 시도합니다.');
-      out.note = '토큰 무효(is_valid=false)';
+  }
+  throw lastErr || new Error('debug_token 응답이 비어 있습니다.');
+}
+
+async function loadIntegrationRow() {
+  if (CFG.dryRun || !CFG.supabaseUrl || !CFG.serviceKey) return null;
+  try {
+    const rows = await sb('/integration_settings?channel_slug=eq.' + SB_CHANNEL + '&select=channel_slug,instagram');
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  } catch (e) {
+    warn('연동 설정을 읽지 못했습니다(보관 토큰 확인 생략): ' + redact(e.message));
+    return null;
+  }
+}
+
+/** 연장한 토큰을 integration_settings.instagram.token_override 에 보관 */
+async function saveTokenOverride(override, baseRow) {
+  if (CFG.dryRun) return false;
+  try {
+    const cur = baseRow || (await loadIntegrationRow());
+    const curIg = (cur && cur.instagram) || {};
+    await sb('/integration_settings?on_conflict=channel_slug', {
+      method: 'POST',
+      body: { channel_slug: CFG.channel, instagram: { ...curIg, token_override: override } },
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }
+    });
+    return true;
+  } catch (e) {
+    warn('연장된 토큰을 DB에 보관하지 못했습니다(이번 실행에만 적용): ' + redact(e.message));
+    return false;
+  }
+}
+
+/** 토큰 유효성 확인 + 필요할 때 60일 장기 토큰 연장 */
+async function checkToken(integrationRow) {
+  const out = {
+    checked_at: isoStamp(),
+    valid: null,
+    expires_at: null,
+    days_left: null,
+    scopes: null,
+    source: 'env',          // env | token_override | refreshed
+    override_used: false,
+    override_saved: false,
+    refreshed: false,
+    note: ''
+  };
+  const notes = [];
+  const override = integrationRow && integrationRow.instagram && integrationRow.instagram.token_override;
+
+  const candidates = [{ source: 'env', token: CFG.token }];
+  if (override && override.access_token) {
+    candidates.push({ source: 'token_override', token: String(override.access_token) });
+  }
+
+  /* 유효한 후보 중 만료가 가장 긴 토큰을 고릅니다 */
+  let best = null;
+  for (const c of candidates) {
+    try {
+      const r = await debugTokenWith(c.token);
+      const d = r.data || {};
+      const item = {
+        source: c.source,
+        token: c.token,
+        valid: d.is_valid === true,
+        expires_at: d.expires_at ? new Date(d.expires_at * 1000).toISOString() : null,
+        scopes: Array.isArray(d.scopes) ? d.scopes : null,
+        user_id: d.user_id ? String(d.user_id) : null,
+        via: r.via
+      };
+      item.days_left = daysUntil(item.expires_at);
+      if (!best) best = item;
+      else {
+        const a = best.days_left == null ? Infinity : best.days_left;
+        const b = item.days_left == null ? Infinity : item.days_left;
+        if (b > a) best = item;
+      }
+      if (c.source === 'token_override') {
+        out.override_expires_at = item.expires_at;
+        out.override_valid = item.valid;
+      }
+    } catch (e) {
+      const who = c.source === 'token_override' ? 'DB 보관 토큰' : '환경변수 토큰';
+      notes.push(who + ' 점검 실패: ' + explainIgError(e));
+      if (c.source === 'env') warn('토큰 점검 실패 — 기존 토큰으로 계속합니다. ' + explainIgError(e));
+    }
+  }
+
+  if (best) {
+    activeToken = best.token;
+    out.source = best.source;
+    out.override_used = best.source === 'token_override';
+    out.valid = best.valid;
+    out.expires_at = best.expires_at;
+    out.days_left = best.days_left;
+    out.scopes = best.scopes;
+    if (best.user_id) out.user_id = best.user_id;
+
+    if (best.valid === false) {
+      warn('선택된 토큰이 유효하지 않습니다. 수집을 시도하지만 실패할 수 있습니다.');
     } else if (out.expires_at) {
-      const left = Math.round((Date.parse(out.expires_at) - Date.now()) / 86400000);
-      out.days_left = left;
-      log('토큰 유효 · 만료까지 ' + left + '일 (' + out.expires_at.slice(0, 10) + ')');
-      if (left <= CFG.refreshDays) log('만료가 가까워 토큰 연장을 시도합니다.');
+      log('토큰 유효 · 만료까지 ' + out.days_left + '일 (' + out.expires_at.slice(0, 10) + ') · ' +
+        (out.override_used ? 'DB 보관 토큰' : '환경변수 토큰'));
     } else {
       log('토큰 유효 · 만료 없음(장기 토큰)');
     }
-  } catch (e) {
-    warn('토큰 점검 실패 — 기존 토큰으로 계속합니다. ' + explainIgError(e));
-    out.note = '점검 실패: ' + explainIgError(e);
+  } else {
+    out.valid = null;
+    out.source = 'env';
+    notes.push('토큰 유효기간을 확인하지 못했습니다(APPSECRET·네트워크 확인). 기존 토큰으로 수집합니다.');
+  }
+  if (notes.length) out.note = notes.join(' / ');
+
+  /* 만료 임박(기본 30일 이하) 또는 강제 옵션이면 연장 */
+  const needRefresh = out.valid !== false && (
+    CFG.refreshToken ||
+    (!!out.expires_at && (out.days_left == null || out.days_left <= CFG.refreshDays))
+  );
+  if (!needRefresh) return out;
+  if (!CFG.appId || !CFG.appSecret) {
+    out.note = (out.note ? out.note + ' / ' : '') + 'IG_APP_ID/IG_APP_SECRET 미설정 — 자동 연장을 건너뜁니다.';
     return out;
   }
 
-  const needRefresh = CFG.refreshToken || (out.valid && out.expires_at && (out.days_left == null || out.days_left <= CFG.refreshDays));
-  if (!needRefresh) return out;
-
+  log('만료가 가까워 60일 장기 토큰 연장을 시도합니다. (기준 ' + CFG.refreshDays + '일)');
   try {
-    const ex = await igGet('oauth/access_token', {
+    const ex = await igGetAs(activeToken, 'oauth/access_token', {
       grant_type: 'fb_exchange_token',
       client_id: CFG.appId,
       client_secret: CFG.appSecret,
-      fb_exchange_token: CFG.token
-    });
+      fb_exchange_token: activeToken
+    }, { retries: 0 });
+
     if (ex && ex.access_token) {
       activeToken = ex.access_token;
       out.refreshed = true;
+      out.source = 'refreshed';
       out.refreshed_expires_in = ex.expires_in || null;
-      out.note = (out.note ? out.note + ' / ' : '') +
-        '이번 실행은 연장된 토큰 사용. GitHub Secret IG_ACCESS_TOKEN 을 새 값으로 바꿔 주세요.';
-      log('토큰 연장 성공 — 이번 실행에만 적용됩니다. (Secret 수동 교체 필요)');
+      if (ex.expires_in) {
+        out.expires_at = new Date(Date.now() + Number(ex.expires_in) * 1000).toISOString();
+        out.days_left = daysUntil(out.expires_at);
+      }
+      out.override_saved = await saveTokenOverride({
+        access_token: ex.access_token,
+        expires_in: ex.expires_in || null,
+        expires_at: out.expires_at,
+        obtained_at: isoStamp(),
+        method: 'fb_exchange_token'
+      }, integrationRow);
+      const tail = out.override_saved
+        ? '새 토큰을 integration_settings 에 보관했습니다 — 다음 실행도 이 토큰으로 이어집니다.'
+        : 'DB 보관에 실패해 이번 실행에만 적용됩니다 — GitHub Secret 교체가 필요합니다.';
+      out.note = (out.note ? out.note + ' / ' : '') + '장기 토큰 연장 성공. ' + tail;
+      log('토큰 연장 성공 — ' + (out.days_left != null ? '만료까지 ' + out.days_left + '일. ' : '') + tail);
+    } else {
+      out.note = (out.note ? out.note + ' / ' : '') + '연장 응답에 access_token 이 없습니다.';
+      warn('토큰 연장 응답이 비어 있습니다 — 기존 토큰으로 계속합니다.');
     }
   } catch (e) {
     warn('토큰 연장 실패 — 기존 토큰으로 계속합니다. ' + explainIgError(e));
@@ -325,73 +468,192 @@ async function fetchDemographics() {
   return out;
 }
 
-/** 일별 시계열 수집: follower_count / reach / views (+ profile_views, accounts_engaged 시도) */
+/* ---------------- 일별 지표 (도달 · 조회수 · 프로필 방문) ----------------
+   실측(2026-12-07): 계정 인사이트의 views 는 period=day 만으로는 받히지 않고
+   (#100 "should be specified with parameter metric_type=total_value") total_value 로만
+   제공됩니다. 그래서
+     · follower_count · reach  → period=day 시간순 시계열
+     · views · profile_views   → metric_type=total_value (기간 합계 + 하루 단위)
+   순으로 시도하고, 되는 방식만 기록합니다.
+*/
+
+function addSeries(payload, put) {
+  let count = 0;
+  for (const item of (payload && payload.data) || []) {
+    for (const v of item.values || []) {
+      const date = String(v.end_time || '').slice(0, 10);
+      let val = v.value;
+      if (val && typeof val === 'object') val = val.value;
+      put(date, item.name, val);
+      count++;
+    }
+  }
+  return count;
+}
+
+function readTotalValue(payload, metric) {
+  const daily = new Map();
+  let total = null;
+  for (const item of (payload && payload.data) || []) {
+    if (item.name !== metric) continue;
+    if (item.total_value && typeof item.total_value.value !== 'undefined') {
+      const n = Number(item.total_value.value);
+      if (Number.isFinite(n)) total = n;
+    }
+    for (const v of item.values || []) {
+      const n = Number(v && typeof v.value === 'object' ? v.value.value : v && v.value);
+      if (!Number.isFinite(n)) continue;
+      const date = String(v.end_time || '').slice(0, 10);
+      if (date) daily.set(date, n);
+    }
+  }
+  return { total, daily };
+}
+
 async function fetchDailySeries() {
   const until = kstToday();
   const since = addDays(until, -(CFG.dailyDays - 1));
-  const map = new Map();          // date -> { follower_count, reach, views, ... }
+  const byDate = new Map();          // date -> { follower_count, reach, views, profile_views, accounts_engaged }
+  const supported = {};              // metric -> 'time_series' | 'total_value(day)' | 'total_value(range)' | 'unsupported'
+  const rangeTotals = {};            // metric -> 기간 합계
+  const notes = [];
+
   const put = (date, key, value) => {
     if (!date) return;
     if (value === null || value === undefined || value === '') return;
     const n = typeof value === 'number' ? value : Number(value);
     if (!Number.isFinite(n)) return;
-    if (!map.has(date)) map.set(date, {});
-    map.get(date)[key] = n;
+    if (!byDate.has(date)) byDate.set(date, {});
+    byDate.get(date)[key] = n;
   };
 
-  const attempts = [
-    { label: '핵심 지표(follower_count,reach,views)', metrics: 'follower_count,reach,views' },
-    { label: '팔로워·도달(follower_count,reach)', metrics: 'follower_count,reach' },
-    { label: '조회수(views)', metrics: 'views' },
-    { label: '도달(reach)', metrics: 'reach' }
-  ];
-
-  let any = false;
-  for (const a of attempts) {
-    try {
-      const payload = await igGet(CFG.igUserId + '/insights', {
-        metric: a.metrics, period: 'day', since, until
-      });
-      const list = (payload && payload.data) || [];
-      if (!list.length) continue;
-      for (const item of list) {
-        for (const v of item.values || []) {
-          const date = String(v.end_time || '').slice(0, 10);
-          let val = v.value;
-          if (val && typeof val === 'object') val = val.value;
-          put(date, item.name, val);
-        }
-      }
-      any = true;
-      log('일별 지표 수집: ' + a.label + ' · ' + list.length + '개 지표');
-      break;
-    } catch (e) {
-      if (a.metrics === 'follower_count,reach,views') {
-        warn('일별 핵심 지표를 한 번에 받지 못해 개별로 재시도합니다. ' + explainIgError(e));
-      } else {
-        warn('일별 지표(' + a.label + ') 건너뜀. ' + explainIgError(e));
+  /* 1) 시간순 지표: follower_count · reach */
+  const coreMetrics = ['follower_count', 'reach'];
+  try {
+    const payload = await igGet(CFG.igUserId + '/insights', {
+      metric: coreMetrics.join(','), period: 'day', since, until
+    });
+    const n = addSeries(payload, put);
+    if (!n) throw new HttpError('일별 시계열이 비어 있습니다.', 0, payload);
+    for (const m of coreMetrics) supported[m] = 'time_series';
+    log('일별 지표 수집: 팔로워·도달 · ' + n + '개 값');
+  } catch (e) {
+    warn('일별 팔로워·도달을 한 번에 받지 못해 개별로 시도합니다. ' + explainIgError(e));
+    for (const metric of coreMetrics) {
+      try {
+        const payload = await igGet(CFG.igUserId + '/insights', {
+          metric, period: 'day', since, until
+        });
+        const n = addSeries(payload, put);
+        supported[metric] = n ? 'time_series' : 'empty';
+        if (!n) notes.push(metric + ' 값이 비어 있습니다.');
+      } catch (e2) {
+        supported[metric] = 'unsupported';
+        notes.push(metric + ' 수집 실패: ' + explainIgError(e2));
+        warn('일별 ' + metric + ' 건너뜀. ' + explainIgError(e2));
       }
     }
   }
 
-  /* 보조 지표 — 없으면 조용히 건너뜀 */
-  for (const metric of ['profile_views', 'accounts_engaged']) {
+  /* 2) total_value 전용 지표: views · profile_views */
+  const totalValueMetrics = ['views', 'profile_views'];
+  for (const metric of totalValueMetrics) {
+    if (byDateHas(byDate, metric)) { supported[metric] = 'time_series'; continue; }
     try {
       const payload = await igGet(CFG.igUserId + '/insights', {
-        metric, period: 'day', since, until
+        metric, period: 'day', metric_type: 'total_value', since, until
       });
-      for (const item of (payload && payload.data) || []) {
-        for (const v of item.values || []) {
-          let val = v.value;
-          if (val && typeof val === 'object') val = val.value;
-          put(String(v.end_time || '').slice(0, 10), item.name, val);
-        }
+      const r = readTotalValue(payload, metric);
+      if (r.daily.size) {
+        for (const [date, value] of r.daily) put(date, metric, value);
+        supported[metric] = 'total_value(day)';
+        log('일별 지표 수집: ' + metric + ' · ' + r.daily.size + '일 (total_value)');
+      } else if (r.total != null) {
+        rangeTotals[metric] = r.total;
+        supported[metric] = 'total_value(range)';
+        log('기간 합계 수집: ' + metric + ' ' + r.total.toLocaleString('ko-KR') + ' (하루 단위 재시도)');
+      } else {
+        supported[metric] = 'empty';
+        notes.push(metric + ' 값이 비어 있습니다.');
       }
-    } catch { /* 지원하지 않는 지표는 무시 */ }
+    } catch (e) {
+      if (e && e.fbCode === 190) throw e;
+      supported[metric] = 'unsupported';
+      notes.push(metric + ' 수집 실패: ' + explainIgError(e));
+      warn('일별 ' + metric + ' 건너뜀(지원하지 않는 지표일 수 있음). ' + explainIgError(e));
+    }
   }
 
-  if (!any) warn('일별 지표를 하나도 받지 못했습니다(권한·기간 확인). 기존 누적 수치는 그대로 둡니다.');
-  return { since, until, byDate: map };
+  /* 2-1) 기간 합계만 받힌 경우 → 하루 단위 total_value 로 날짜별 값 확보 */
+  const needDaily = totalValueMetrics.filter((m) => supported[m] === 'total_value(range)');
+  if (needDaily.length) {
+    let okDays = 0;
+    let failedAt = '';
+    for (let d = since; d <= until; d = addDays(d, 1)) {
+      try {
+        const payload = await igGet(CFG.igUserId + '/insights', {
+          metric: needDaily.join(','), period: 'day', metric_type: 'total_value', since: d, until: d
+        });
+        let got = 0;
+        for (const metric of needDaily) {
+          const r = readTotalValue(payload, metric);
+          if (r.daily.size) { for (const [date, value] of r.daily) put(date, metric, value); got++; }
+          else if (r.total != null) { put(d, metric, r.total); got++; }
+        }
+        if (!got) throw new HttpError('하루 단위 total_value 응답이 비어 있습니다.', 0, payload);
+        okDays++;
+      } catch (e) {
+        if (e && e.fbCode === 190) throw e;
+        failedAt = d;
+        break;
+      }
+    }
+    if (okDays) {
+      for (const m of needDaily) {
+        if (okDays >= Math.ceil(CFG.dailyDays * 0.5)) supported[m] = 'total_value(day)';
+      }
+      log('하루 단위 지표 확보: ' + needDaily.join('·') + ' · ' + okDays + '일');
+    }
+    if (failedAt) {
+      notes.push('하루 단위 지표 조회가 ' + failedAt + ' 에서 멈췄습니다(기간 합계는 유지).');
+      warn('하루 단위 지표 조회 중단(' + failedAt + ') — 기간 합계만 기록합니다.');
+    }
+  }
+
+  /* 3) impressions 폴백 — views 가 전혀 없을 때만 (v21 이전 호환) */
+  if (!byDateHas(byDate, 'views') && rangeTotals.views == null) {
+    try {
+      const payload = await igGet(CFG.igUserId + '/insights', {
+        metric: 'impressions', period: 'day', since, until
+      });
+      const n = addSeries(payload, (date, key, value) => put(date, key === 'impressions' ? 'views' : key, value));
+      if (n) {
+        supported.views = 'impressions';
+        supported.impressions = 'time_series';
+        notes.push('views 대신 impressions 값으로 조회수를 채웠습니다.');
+        log('조회수 대체: impressions ' + n + '개 값');
+      }
+    } catch { /* 지원하지 않으면 조용히 건너뜀 */ }
+  }
+
+  /* 4) 계정 참여 수 — 보조 지표, 실패해도 무시 */
+  try {
+    const payload = await igGet(CFG.igUserId + '/insights', {
+      metric: 'accounts_engaged', period: 'day', metric_type: 'total_value', since, until
+    });
+    const r = readTotalValue(payload, 'accounts_engaged');
+    if (r.total != null) { rangeTotals.accounts_engaged = r.total; supported.accounts_engaged = 'total_value(range)'; }
+    for (const [date, value] of r.daily) put(date, 'accounts_engaged', value);
+  } catch { /* 지원하지 않는 지표는 무시 */ }
+
+  const gotAny = [...byDate.values()].some((v) => Object.keys(v).length > 0);
+  if (!gotAny) warn('일별 지표를 하나도 받지 못했습니다(권한·기간 확인).');
+  return { since, until, byDate, supported, notes, rangeTotals };
+}
+
+function byDateHas(map, key) {
+  for (const v of map.values()) if (v[key] != null) return true;
+  return false;
 }
 
 /* ---------------- 게시물 · 릴스 ---------------- */
@@ -505,13 +767,30 @@ async function fetchMedia() {
 
 /* ---------------- Supabase ---------------- */
 
+/* Supabase 신규 키(sb_secret_…)는 JWT 가 아니므로 apikey 헤더만 보냅니다.
+   기존 JWT(eyJ…)는 apikey + Authorization: Bearer 를 함께 보냅니다. */
+function isOpaqueSecretKey(key) {
+  return /^sb_secret_/.test(String(key || ''));
+}
 function sbHeaders(extra = {}) {
-  return {
+  const h = {
     apikey: CFG.serviceKey,
-    Authorization: 'Bearer ' + CFG.serviceKey,
     'Content-Type': 'application/json',
     ...extra
   };
+  if (!isOpaqueSecretKey(CFG.serviceKey)) h.Authorization = 'Bearer ' + CFG.serviceKey;
+  return h;
+}
+
+function storageHeaders(contentType) {
+  const h = {
+    apikey: CFG.serviceKey,
+    'Content-Type': contentType || 'image/jpeg',
+    'cache-control': '31536000',
+    'x-upsert': 'false'
+  };
+  if (!isOpaqueSecretKey(CFG.serviceKey)) h.Authorization = 'Bearer ' + CFG.serviceKey;
+  return h;
 }
 
 async function sb(path, opts = {}) {
@@ -542,7 +821,31 @@ const SB_CHANNEL = encodeURIComponent(CFG.channel);
 async function loadExistingItems() {
   if (CFG.dryRun) return [];
   return sbSelectAll('/portfolio_items?channel_slug=eq.' + SB_CHANNEL +
-    '&select=id,slug,ig_media_id,thumb_url,post_url,is_public,sync_source,sort_order');
+    '&select=id,slug,ig_media_id,thumb_url,post_url,is_public,sync_source,sort_order,views,reach,likes,comments,saves,shares,synced_metrics');
+}
+
+/** 4단계 마이그레이션 확인 — 없으면 공개 데이터를 건드리지 않고 명확히 중단합니다. */
+async function assertStage4Schema() {
+  if (CFG.dryRun || !CFG.supabaseUrl || !CFG.serviceKey) return;
+  try {
+    await sb('/portfolio_items?channel_slug=eq.' + SB_CHANNEL + '&select=id,synced_metrics&limit=1', { retries: 0 });
+    await sb('/mediakit_channels?channel_slug=eq.' + SB_CHANNEL + '&select=metrics_published_at&limit=1', { retries: 0 });
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    if (/synced_metrics|metrics_published_at|column .* does not exist|PGRST204/i.test(msg)) {
+      throw new Error('4단계 DB 마이그레이션이 필요합니다. Supabase SQL Editor 에서 supabase/migration-stage4-approval.sql 을 실행한 뒤 다시 실행하세요. (' + msg + ')');
+    }
+    throw e;
+  }
+}
+
+function differsFromPublic(synced, row) {
+  return ['views', 'reach', 'likes', 'comments', 'saves', 'shares'].some((k) => {
+    if (synced[k] == null) return false;
+    const pub = row[k];
+    if (pub == null) return true;
+    return Number(synced[k]) !== Number(pub);
+  });
 }
 
 function shortcodeOf(media) {
@@ -559,13 +862,7 @@ async function uploadThumb(key, buffer, contentType) {
   try {
     await request(url, {
       method: 'POST',
-      headers: {
-        apikey: CFG.serviceKey,
-        Authorization: 'Bearer ' + CFG.serviceKey,
-        'Content-Type': contentType || 'image/jpeg',
-        'cache-control': '31536000',
-        'x-upsert': 'false'
-      },
+      headers: storageHeaders(contentType),
       body: buffer
     }, { retries: 1 });
     return { uploaded: true };
@@ -653,9 +950,9 @@ async function main() {
     limit: CFG.limit,
     account: null,
     audience: {},
-    daily: { since: null, until: null, days: 0, saved: 0 },
+    daily: { since: null, until: null, days: 0, saved: 0, supported: {}, notes: [], range_totals: {} },
     aggregates: { last_30d: null, last_90d: null },
-    media: { fetched: 0, new: 0, updated: 0, linked: 0, skipped: 0, failed: 0 },
+    media: { fetched: 0, new: 0, updated: 0, linked: 0, skipped: 0, failed: 0, approval_pending: 0 },
     thumbs: { uploaded: 0, existed: 0, reused: 0, skipped: 0 },
     token: null,
     warnings: graphWarnings,
@@ -663,8 +960,14 @@ async function main() {
     logs
   };
 
-  /* 1. 토큰 점검 */
-  report.token = await checkToken();
+  /* 1. 토큰 점검 — DB 에 보관된 연장 토큰이 있으면 더 긴 쪽을 사용 */
+  const integrationRow = await loadIntegrationRow();
+  report.token = await checkToken(integrationRow);
+  tokenSnapshot = report.token;
+
+  /* 1-1. 4단계 컬럼 확인 — 없으면 공개 데이터를 건드리지 않고 중단
+         (토큰 연장은 먼저 처리해 마이그레이션 전에도 토큰이 끊기지 않게 합니다) */
+  await assertStage4Schema();
 
   /* 2. 계정 */
   const account = await fetchAccount();
@@ -687,6 +990,9 @@ async function main() {
   const daily = await fetchDailySeries();
   report.daily.since = daily.since;
   report.daily.until = daily.until;
+  report.daily.supported = daily.supported;
+  report.daily.notes = daily.notes;
+  report.daily.range_totals = daily.rangeTotals;
   const today = kstToday();
   const rows = [];
   for (const [date, v] of [...daily.byDate.entries()].sort()) {
@@ -729,20 +1035,39 @@ async function main() {
 
   const summarize = (days) => {
     const from = addDays(today, -(days - 1));
-    let reach = 0, views = 0, counted = 0;
+    let reach = 0, views = 0, counted = 0, reachDays = 0, viewsDays = 0;
     for (const [date, v] of agg) {
       if (date < from || date > today) continue;
       if (v.reach == null && v.views == null) continue;
       counted++;
-      if (v.reach != null) reach += Number(v.reach);
-      if (v.views != null) views += Number(v.views);
+      if (v.reach != null) { reach += Number(v.reach); reachDays++; }
+      if (v.views != null) { views += Number(v.views); viewsDays++; }
     }
-    return { since: from, until: today, days: counted, reach, views };
+    return {
+      since: from, until: today, days: counted,
+      reach, views, reach_days: reachDays, views_days: viewsDays,
+      partial: counted < Math.floor(days * 0.8)
+    };
   };
   report.aggregates.last_30d = summarize(30);
   report.aggregates.last_90d = summarize(90);
+
+  /* 기간 합계(total_value)로만 받힌 조회수 — 일별 합이 비어 있으면 그대로 사용 */
+  if (report.aggregates.last_30d.views === 0 && daily.rangeTotals.views != null) {
+    report.aggregates.last_30d.views = Number(daily.rangeTotals.views);
+    report.aggregates.last_30d.views_source = 'range_total';
+    report.aggregates.last_30d.views_days = Math.max(report.aggregates.last_30d.views_days, 1);
+  }
+  /* 90일 조회수는 일별 값이 60일 이상 쌓인 뒤에만 합계로 제공 */
+  if (report.aggregates.last_90d.views_days < 60) {
+    report.aggregates.last_90d.views = null;
+    report.aggregates.last_90d.views_note = '일별 조회수가 60일 이상 쌓인 뒤 제공됩니다.';
+  }
+  if (daily.rangeTotals.profile_views != null) {
+    report.aggregates.last_30d.profile_views = Number(daily.rangeTotals.profile_views);
+  }
   log('최근 30일 합계 — 도달 ' + report.aggregates.last_30d.reach.toLocaleString('ko-KR') +
-    ' · 조회 ' + report.aggregates.last_30d.views.toLocaleString('ko-KR') +
+    ' · 조회 ' + (report.aggregates.last_30d.views == null ? '—' : report.aggregates.last_30d.views.toLocaleString('ko-KR')) +
     ' (' + report.aggregates.last_30d.days + '일분)');
 
   /* 6. 게시물 수집 */
@@ -812,26 +1137,35 @@ async function main() {
       report.thumbs.skipped++;
     }
 
-    const patch = { last_synced_at: nowIso };
-    if (metrics.views != null) patch.views = metrics.views;
-    if (metrics.reach != null) patch.reach = metrics.reach;
-    if (Number.isFinite(Number(m.like_count))) patch.likes = Number(m.like_count);
-    if (Number.isFinite(Number(m.comments_count))) patch.comments = Number(m.comments_count);
-    if (metrics.saved != null) patch.saves = metrics.saved;
-    if (metrics.shares != null) patch.shares = metrics.shares;
-    if (m.permalink) patch.post_url = m.permalink;
-    if (thumbUrl) patch.thumb_url = thumbUrl;
+    /* 자동 수집 수치 — 공개 컬럼과 분리해 synced_metrics 에만 저장합니다 */
+    const synced = { synced_at: nowIso };
+    if (metrics.views != null) synced.views = Number(metrics.views);
+    if (metrics.reach != null) synced.reach = Number(metrics.reach);
+    if (Number.isFinite(Number(m.like_count))) synced.likes = Number(m.like_count);
+    if (Number.isFinite(Number(m.comments_count))) synced.comments = Number(m.comments_count);
+    if (metrics.saved != null) synced.saves = Number(metrics.saved);
+    if (metrics.shares != null) synced.shares = Number(metrics.shares);
+    if (thumbUrl) synced.thumb_url = thumbUrl;
 
     if (row) {
+      /* 기존 행 — 공개 데이터 보호.
+         갱신: synced_metrics · caption · post_url · last_synced_at
+               (+ thumb_url 은 비어 있을 때만, ig_media_id 연결 시 메타)
+         보존: views·reach·likes·comments·saves·shares·title·brand·categories·
+               collab·is_public·pinned·campaign_goal·production_note·visible_metrics */
+      const patch = { synced_metrics: synced, last_synced_at: nowIso };
+      if (m.caption) patch.caption = String(m.caption).slice(0, 4000);
+      if (m.permalink) patch.post_url = m.permalink;
+      if (!row.thumb_url && thumbUrl) patch.thumb_url = thumbUrl;
       if (!row.ig_media_id) {
         patch.ig_media_id = String(m.id);   // CSV 등으로 먼저 들어온 같은 게시물과 연결
         patch.sync_source = 'instagram';
-        if (m.caption) patch.caption = String(m.caption).slice(0, 4000);
         if (m.media_product_type) patch.media_product_type = String(m.media_product_type);
         report.media.linked++;
       } else {
         report.media.updated++;
       }
+      if (differsFromPublic(synced, row)) report.media.approval_pending++;
       if (!CFG.dryRun) {
         try {
           await sb('/portfolio_items?id=eq.' + encodeURIComponent(row.id), { method: 'PATCH', body: patch });
@@ -843,7 +1177,8 @@ async function main() {
       continue;
     }
 
-    /* 새 게시물 → 관리자 공개 전까지 비공개 */
+    /* 새 게시물 → 관리자 공개 전까지 비공개.
+       초기 수치는 공개 컬럼과 synced_metrics 에 같은 값으로 넣습니다. */
     let slug = 'ig-' + (sc || String(m.id).slice(-10));
     if (usedSlugs.has(slug)) slug = slug + '-' + String(m.id).slice(-4);
     usedSlugs.add(slug);
@@ -862,7 +1197,14 @@ async function main() {
       post_url: m.permalink || null,
       published_at: String(m.timestamp || '').slice(0, 10) || todayDate,
       metrics_updated_at: null,
-      ...patch,
+      views: synced.views == null ? null : synced.views,
+      reach: synced.reach == null ? null : synced.reach,
+      likes: synced.likes == null ? null : synced.likes,
+      comments: synced.comments == null ? null : synced.comments,
+      saves: synced.saves == null ? null : synced.saves,
+      shares: synced.shares == null ? null : synced.shares,
+      synced_metrics: synced,
+      last_synced_at: nowIso,
       ig_media_id: String(m.id),
       caption: m.caption ? String(m.caption).slice(0, 4000) : null,
       media_product_type: m.media_product_type || null,
@@ -905,7 +1247,8 @@ async function main() {
 
   report.media.skipped = Math.max(0, media.length - report.media.new - report.media.updated - report.media.linked - report.media.failed);
   log('콘텐츠 처리 — 새 ' + report.media.new + ' · 갱신 ' + report.media.updated +
-    ' · 연결 ' + report.media.linked + ' · 실패 ' + report.media.failed);
+    ' · 연결 ' + report.media.linked + ' · 실패 ' + report.media.failed +
+    (report.media.approval_pending ? ' · 승인 대기 ' + report.media.approval_pending : ''));
 
   /* 8. 상태 기록 */
   const status = {
@@ -920,6 +1263,16 @@ async function main() {
     failed_items: report.media.failed,
     last_30d: report.aggregates.last_30d,
     last_90d: report.aggregates.last_90d,
+    /* 지표 수집 범위 — 어떤 지표를 어떤 방식으로 받았는지 */
+    metrics: {
+      supported: daily.supported,
+      notes: daily.notes,
+      range_totals: daily.rangeTotals,
+      views_source: report.aggregates.last_30d.views_source || daily.supported.views || null,
+      profile_views_30d: daily.rangeTotals.profile_views == null ? null : daily.rangeTotals.profile_views
+    },
+    /* 관리자가 승인해야 공개 수치에 반영될 항목 수 */
+    approval_pending: report.media.approval_pending,
     audience: report.audience,
     token: report.token,
     warnings: graphWarnings.slice(0, 8),
@@ -1055,6 +1408,7 @@ try {
         status: 'error',
         synced_at: isoStamp(),
         error: { message: redact(message), code: (e && (e.fbCode || e.status)) || null },
+        token: tokenSnapshot,
         run: { env: RUN.env, run_id: RUN.runId, duration_ms: Date.now() - RUN.startedAt }
       };
       await sb('/mediakit_channels?channel_slug=eq.' + SB_CHANNEL, {
