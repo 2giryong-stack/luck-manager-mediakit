@@ -516,69 +516,134 @@ window.MEDIAKIT = {
     ]
   },
 
-  /* ---------- 09. ADVERTISING SERVICE ---------- */
+  /* ---------- 09. ADVERTISING SERVICE ----------
+     단가를 공개합니다. 매출·수익·발행수량·성장률 같은 표현과 성과를 약속하는 문구는 쓰지 않습니다. */
   service: {
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
     title: "캠페인 목적에 따라 선택하는 광고 솔루션",
-    sub: "캠페인 목적에 맞는 상품을 선택하고, 필요에 따라 조합할 수 있습니다.",
+    sub: "상품별 단가와 포함 범위를 공개합니다. 필요에 따라 옵션을 더해 조합할 수 있습니다.",
     plans: [
       {
+        id: "cardnews",
         no: "01",
         en: "CARD NEWS",
         ko: "사전 홍보형 카드뉴스",
+        price: 100000,
+        priceNote: "",
         desc: "오픈 전, 브랜드의 소식과 방문 포인트를 정리해 전달합니다.",
         fit: "행사 오픈 전 브랜드 소식을 알리고 싶을 때",
-        fitFor: ["팝업 사전 홍보", "신제품·컬래버 출시", "행사 일정 및 주요 혜택 전달"],
-        bullets: [
-          "팝업·행사 오픈 전 사전 홍보",
-          "4:5 카드뉴스 제작",
-          "인스타그램 피드 업로드",
-          "스토리 공유 포함"
+        fitFor: [],
+        highlight: "",
+        recommended: false,
+        is_public: true,
+        includes: [
+          "공식 자료 기반 콘텐츠 기획 및 제작",
+          "인스타그램 카드뉴스 업로드 1회",
+          "팝업스토어 사전 홍보, 신제품 출시, 브랜드 소식 전달"
         ]
       },
       {
+        id: "reels",
         no: "02",
         en: "REELS",
         ko: "현장 방문형 릴스",
+        price: 200000,
+        priceNote: "",
         desc: "현장을 직접 방문해 공간과 경험을 영상으로 담아냅니다.",
         fit: "현장 경험을 보여주고 방문 관심을 높이고 싶을 때",
-        fitFor: ["팝업 현장 소개", "공간·체험 요소 전달", "제품·브랜드 경험 중심 영상 제작"],
-        bullets: [
-          "현장 방문 후 촬영·편집",
-          "9:16 세로형 릴스 제작",
-          "현장 분위기·체험 중심 구성",
-          "인스타그램 피드 업로드 및 스토리 공유"
+        fitFor: [],
+        highlight: "스토리 홍보 1회 기본 포함 (50,000원 상당)",
+        recommended: false,
+        is_public: true,
+        includes: [
+          "현장 방문 및 직접 촬영",
+          "콘텐츠 기획 및 영상 편집",
+          "인스타그램 릴스 업로드 1회",
+          "스토리 홍보 1회 기본 포함"
         ]
       },
       {
+        id: "integrated",
         no: "03",
         en: "INTEGRATED CAMPAIGN",
-        ko: "릴스 + 카드뉴스 통합 홍보",
+        ko: "릴스 + 카드뉴스",
+        price: 250000,
+        priceNote: "",
         desc: "사전 홍보와 현장 콘텐츠를 하나의 캠페인으로 운영합니다.",
         fit: "오픈 전후로 단계적인 홍보를 진행하고 싶을 때",
-        fitFor: ["카드뉴스 사전 정보 전달", "릴스 현장 경험 전달", "캠페인 일정 맞춤 통합 홍보"],
-        bullets: [
-          "사전 카드뉴스 + 현장 릴스 2종 제작",
-          "캠페인 일정에 맞춘 순차 발행",
-          "인스타그램 피드·스토리 노출",
-          "통합 콘텐츠 기획 및 운영"
+        fitFor: [],
+        highlight: "개별 상품 진행 대비 50,000원 절감 · 스토리 1회 포함",
+        recommended: true,
+        badge: "대표 추천",
+        is_public: true,
+        includes: [
+          "카드뉴스 업로드 1회",
+          "현장 방문형 릴스 업로드 1회",
+          "스토리 홍보 1회 기본 포함",
+          "캠페인 일정에 맞춘 단계별 홍보",
+          "개별 상품 진행 대비 50,000원 절감"
+        ]
+      },
+      {
+        id: "story",
+        no: "04",
+        en: "STORY",
+        ko: "스토리 단독 홍보",
+        price: 50000,
+        priceNote: "",
+        desc: "피드 콘텐츠 없이 스토리만으로 짧게 소식을 알립니다.",
+        fit: "짧게 소식과 링크만 알리고 싶을 때",
+        fitFor: [],
+        highlight: "",
+        recommended: false,
+        is_public: true,
+        includes: [
+          "인스타그램 스토리 홍보 1회",
+          "예약·구매 링크 연결",
+          "24시간 노출"
         ]
       }
     ],
-    note: "광고 단가와 일정은 협업 범위에 따라 별도로 안내드립니다.",
-    ctaLabel: "협업 문의하기",
-    extras: {
-      title: "추가 협업 옵션",
-      items: [
-        { title: "장기 및 정기 콘텐츠 협업", desc: "월 단위로 이어지는 지속 발행" },
-        { title: "광고대행사 맞춤형 협업", desc: "대행사 프로세스에 맞춘 진행" },
-        { title: "인스타그램 스토리 홍보", desc: "피드 콘텐츠와 함께 스토리 노출" },
-        { title: "콘텐츠 2차 활용", desc: "브랜드 채널·광고 소재로 활용" },
-        { title: "원본 영상 제공", desc: "편집 전 원본 소스 제공" },
-        { title: "파트너십 광고", desc: "장기 파트너 관계 기반 협업" }
-      ]
-    }
+    options: [
+      { id: "dm", title: "댓글 기반 자동 DM 마케팅", price: 50000, priceNote: "+50,000원", desc: "기본 상품에 추가해 운영합니다.", is_public: true },
+      { id: "raw", title: "원본 영상 제공", price: null, priceNote: "별도 협의", desc: "편집 전 원본 소스 제공", is_public: true },
+      { id: "clean", title: "클린본 제공", price: null, priceNote: "별도 협의", desc: "로고·자막을 뺀 클린 버전", is_public: true },
+      { id: "reuse", title: "콘텐츠 2차 활용", price: null, priceNote: "별도 협의", desc: "브랜드 채널·광고 소재로 활용", is_public: true },
+      { id: "partnership", title: "파트너십 광고", price: null, priceNote: "별도 협의", desc: "장기 파트너 관계 기반 협업", is_public: true },
+      { id: "travel", title: "서울 외 지역 출장", price: null, priceNote: "별도 협의", desc: "지방 팝업·행사 현장 방문", is_public: true },
+      { id: "urgent", title: "긴급 제작 및 업로드", price: null, priceNote: "별도 협의", desc: "단축 일정으로 제작·업로드", is_public: true }
+    ],
+    dm: {
+      enabled: true,
+      title: "댓글 기반 자동 DM 마케팅",
+      price: 50000,
+      priceLabel: "+50,000원",
+      desc: "콘텐츠를 본 소비자가 키워드 댓글을 남기면, 자동 DM으로 예약·구매 링크를 보냅니다.",
+      flow: ["콘텐츠 시청", "키워드 댓글 참여", "자동 DM 발송", "소비자 행동 유도"],
+      casesTitle: "주요 활용 사례",
+      cases: [
+        "팝업스토어 사전 예약 링크",
+        "브랜드 공식몰 구매 링크",
+        "할인 쿠폰 및 프로모션",
+        "전시 및 공연 예매 링크",
+        "브랜드 이벤트 참여 안내"
+      ],
+      note: "기본 상품에 50,000원을 추가해 운영할 수 있습니다. 실제 구매·예약 성과를 약속하지 않으며, 캠페인 조건에 따라 결과가 달라질 수 있습니다."
+    },
+    agency: {
+      title: "광고대행사·정기 협업",
+      body: "광고대행사 및 정기 협업 파트너를 위한 맞춤형 패키지를 제공합니다. 다건 계약 및 장기 협업 시 별도의 우대 단가를 제안드립니다."
+    },
+    disclaimer: "상기 금액은 기본 광고 단가이며, 캠페인 규모, 제작 난이도, 일정 및 콘텐츠 활용 범위에 따라 최종 견적이 달라질 수 있습니다.",
+    estimator: {
+      enabled: true,
+      title: "예상 견적 계산기",
+      sub: "기본 상품과 추가 옵션을 선택하면 예상 금액이 바로 계산됩니다.",
+      note: "최종 견적은 캠페인 조건 확인 후 확정됩니다."
+    },
+    note: "표시된 금액은 기본 광고 단가입니다. 일정과 범위는 협의 후 확정됩니다.",
+    ctaLabel: "협업 문의하기"
   },
 
   /* ---------- 10. CONTACT ---------- */

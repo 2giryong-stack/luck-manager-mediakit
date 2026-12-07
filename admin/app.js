@@ -708,44 +708,114 @@
   function viewPlans() {
     if (S.setupIssue) return pageHead('광고 상품 관리') + setupCard();
     if (!S.channel) return pageHead('광고 상품 관리') + emptyChannel();
+
     var s = S.draft.service || {};
+    var plans = Array.isArray(s.plans) ? s.plans : [];
+    var options = Array.isArray(s.options) ? s.options : ((s.extras && s.extras.items) || []);
 
     var html = pageHead('광고 상품 관리',
-      '공개 페이지 ADVERTISING SERVICE 의 상품 3종과 추가 옵션입니다. 단가는 이 페이지에 표기하지 않습니다.',
+      '공개 페이지 ADVERTISING SERVICE 의 상품·단가·옵션과 예상 견적 계산기를 관리합니다. 저장한 단가가 공개 페이지에 바로 반영됩니다.',
       '<button class="btn btn--solid" type="button" data-act="save-plans">저장</button>');
 
-    (s.plans || []).forEach(function (p, i) {
+    html += '<div class="card"><div class="card-head"><h2>기본 상품</h2>' +
+      '<span class="card-sub">' + plans.length + '개 · 대표 추천은 1개만 지정됩니다</span></div>';
+
+    plans.forEach(function (p, i) {
       var base = 'service.plans.' + i;
-      html += '<div class="card"><div class="card-head"><h2>' + esc(p.no || String(i + 1).padStart(2, '0')) + ' · ' + esc(p.ko || '') + '</h2><span class="card-sub">' + esc(p.en || '') + '</span></div>' +
-        '<div class="form-row">' +
-          f('상품명(한글)', tf(base + '.ko', p.ko)) +
-          f('상품명(영문)', tf(base + '.en', p.en)) +
+      var on = p.is_public !== false;
+      html += '<div class="plan-card" style="margin-bottom:12px">' +
+        '<div class="card-head" style="margin-bottom:10px">' +
+          '<h3>' + esc(p.ko || '새 상품') + ' <span class="p-en">' + esc(p.en || '') + '</span>' +
+            (p.recommended ? ' <span class="chip chip--paid">대표 추천</span>' : '') + '</h3>' +
+          '<div style="display:flex;gap:6px;align-items:center">' +
+            '<button class="mini-btn" type="button" data-act="plan-move" data-val="' + i + ':-1" title="위로">↑</button>' +
+            '<button class="mini-btn" type="button" data-act="plan-move" data-val="' + i + ':1" title="아래로">↓</button>' +
+            '<button class="btn btn--xs btn--danger" type="button" data-act="plan-del" data-val="' + i + '">삭제</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-row form-row--3">' +
+          f('번호', tf(base + '.no', p.no)) +
+          f('상품명 (한글)', tf(base + '.ko', p.ko)) +
+          f('상품명 (영문)', tf(base + '.en', p.en)) +
+        '</div>' +
+        '<div class="form-row form-row--3">' +
+          f('단가 (원)', nf(base + '.price', p.price), '비우면 아래 문구로 표시') +
+          f('단가 대체 문구', tf(base + '.priceNote', p.priceNote, '별도 협의')) +
+          f('배지 문구', tf(base + '.badge', p.badge, '대표 추천')) +
         '</div>' +
         f('설명', af(base + '.desc', p.desc, 2)) +
-        f('추천 문구 (한 줄)', tf(base + '.fit', p.fit)) +
-        f('추천 캠페인 예시 (줄바꿈으로 구분)', af(base + '.fitForText', (p.fitFor || []).join('\n'), 3)) +
-        f('포함 내용 (줄바꿈으로 구분)', af(base + '.bulletsText', (p.bullets || []).join('\n'), 4)) +
-        '</div>';
+        '<div class="form-row">' +
+          f('추천 문구 (한 줄)', tf(base + '.fit', p.fit)) +
+          f('강조 문구', tf(base + '.highlight', p.highlight, '스토리 홍보 1회 기본 포함 (50,000원 상당)')) +
+        '</div>' +
+        f('포함 내용 (줄바꿈으로 구분)', af(base + '.includesText', (p.includes || p.bullets || []).join('\n'), 4)) +
+        '<div style="display:flex;gap:18px;flex-wrap:wrap;padding-top:2px">' +
+          '<label class="check"><input type="checkbox" data-path="' + base + '.recommended"' + (p.recommended ? ' checked' : '') + '> 대표 추천 상품</label>' +
+          '<label class="check"><input type="checkbox" data-path="' + base + '.is_public"' + (on ? ' checked' : '') + '> 공개</label>' +
+        '</div>' +
+      '</div>';
     });
+    html += '<button class="btn btn--xs" type="button" data-act="plan-add">+ 상품 추가</button>' +
+      '<p class="hint">상품을 비공개로 두면 공개 페이지와 견적 계산기에서 빠집니다. ↑↓ 로 순서를 바꿉니다.</p></div>';
 
-    html += '<div class="card"><div class="card-head"><h2>추가 협업 옵션</h2></div>' +
-      f('섹션 제목', tf('service.extras.title', s.extras && s.extras.title)) +
-      '<div class="table-wrap"><table class="table"><thead><tr><th>옵션명</th><th>설명</th><th></th></tr></thead><tbody>';
-    ((s.extras && s.extras.items) || []).forEach(function (x, i) {
-      html += '<tr><td>' + tf('service.extras.items.' + i + '.title', x.title) + '</td>' +
-        '<td>' + tf('service.extras.items.' + i + '.desc', x.desc) + '</td>' +
-        '<td><button class="mini-btn" type="button" data-act="extra-del" data-val="' + i + '">✕</button></td></tr>';
-    });
-    html += '</tbody></table></div><button class="btn btn--xs" type="button" data-act="extra-add" style="margin-top:8px">+ 옵션 추가</button></div>';
+    html += '<div class="card"><div class="card-head"><h2>추가 옵션</h2>' +
+      '<span class="card-sub">단가를 비우면 "별도 협의"로 표시되고 견적에는 + 별도 협의가 붙습니다.</span></div>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th style="min-width:170px">옵션명</th><th>단가(원)</th><th>표기 문구</th><th style="min-width:160px">설명</th><th>공개</th><th></th></tr></thead><tbody>' +
+      options.map(function (o, i) {
+        var b = 'service.options.' + i;
+        return '<tr>' +
+          '<td>' + tf(b + '.title', o.title) + '</td>' +
+          '<td class="num">' + nf(b + '.price', o.price) + '</td>' +
+          '<td>' + tf(b + '.priceNote', o.priceNote, '+50,000원') + '</td>' +
+          '<td>' + tf(b + '.desc', o.desc) + '</td>' +
+          '<td><label class="check"><input type="checkbox" data-path="' + b + '.is_public"' + (o.is_public !== false ? ' checked' : '') + '> 공개</label></td>' +
+          '<td><button class="mini-btn" type="button" data-act="option-del" data-val="' + i + '">✕</button></td>' +
+          '</tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      '<button class="btn btn--xs" type="button" data-act="option-add" style="margin-top:8px">+ 옵션 추가</button></div>';
 
-    html += '<div class="card"><div class="card-head"><h2>문구</h2></div>' +
-      f('섹션 제목', tf('service.title', s.title)) +
-      f('섹션 설명', af('service.sub', s.sub, 2)) +
-      f('단가 안내 문구', tf('service.note', s.note)) +
-      f('문의 버튼 라벨', tf('service.ctaLabel', s.ctaLabel)) + '</div>';
+    var dm = s.dm || {};
+    html += '<div class="card"><div class="card-head"><h2>댓글 기반 자동 DM 마케팅</h2>' +
+      '<label class="check"><input type="checkbox" data-path="service.dm.enabled"' + (dm.enabled !== false ? ' checked' : '') + '> 공개</label></div>' +
+      '<div class="form-row form-row--3">' +
+        f('제목', tf('service.dm.title', dm.title)) +
+        f('단가 (원)', nf('service.dm.price', dm.price)) +
+        f('표기 문구', tf('service.dm.priceLabel', dm.priceLabel, '+50,000원')) +
+      '</div>' +
+      f('소개 문구', af('service.dm.desc', dm.desc, 2)) +
+      '<div class="form-row">' +
+        f('진행 단계 (줄바꿈으로 구분)', af('service.dm.flowText', (dm.flow || []).join('\n'), 4)) +
+        f('주요 활용 사례 (줄바꿈으로 구분)', af('service.dm.casesText', (dm.cases || []).join('\n'), 5)) +
+      '</div>' +
+      f('사례 제목', tf('service.dm.casesTitle', dm.casesTitle)) +
+      f('유의 문구', af('service.dm.note', dm.note, 2), '성과를 약속하는 표현은 쓰지 마세요.') +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>예상 견적 계산기</h2>' +
+      '<label class="check"><input type="checkbox" data-path="service.estimator.enabled"' + (!s.estimator || s.estimator.enabled !== false ? ' checked' : '') + '> 공개</label></div>' +
+      '<div class="form-row form-row--3">' +
+        f('제목', tf('service.estimator.title', s.estimator && s.estimator.title)) +
+        f('설명', tf('service.estimator.sub', s.estimator && s.estimator.sub)) +
+        f('하단 문구', tf('service.estimator.note', s.estimator && s.estimator.note)) +
+      '</div>' +
+      '<p class="hint">계산기는 기본 상품 1개 + 추가 옵션 합계로 금액을 계산하고, 선택 내역을 담은 이메일 문의 링크를 만듭니다.</p></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>안내 문구</h2></div>' +
+      '<div class="form-row">' +
+        f('섹션 제목', tf('service.title', s.title)) +
+        f('섹션 설명', tf('service.sub', s.sub)) +
+      '</div>' +
+      '<div class="form-row">' +
+        f('대행사 안내 제목', tf('service.agency.title', s.agency && s.agency.title)) +
+        f('대행사 안내 문구', af('service.agency.body', s.agency && s.agency.body, 2)) +
+      '</div>' +
+      f('하단 단가 유의 문구', af('service.disclaimer', s.disclaimer, 2)) +
+      f('문의 버튼 라벨', tf('service.ctaLabel', s.ctaLabel)) +
+      '</div>';
 
     html += '<div class="btn-row" style="justify-content:flex-end;margin-bottom:40px">' +
-      '<button class="btn btn--solid" type="button" data-act="save-plans">저장</button></div>';
+      '<button class="btn btn--solid" type="button" data-act="save-plans">저장 후 공개 페이지 반영</button></div>';
     return html;
   }
 
@@ -1481,7 +1551,18 @@
     (d.service.plans || []).forEach(function (p) {
       if (p.fitForText != null) { p.fitFor = splitLines(p.fitForText); delete p.fitForText; }
       if (p.bulletsText != null) { p.bullets = splitLines(p.bulletsText); delete p.bulletsText; }
+      if (p.includesText != null) { p.includes = splitLines(p.includesText); delete p.includesText; }
+      if (typeof p.price === 'string') p.price = p.price === '' ? null : Number(p.price);
     });
+    if (d.service.options && d.service.options.length) {
+      d.service.options.forEach(function (o) {
+        if (typeof o.price === 'string') o.price = o.price === '' ? null : Number(o.price);
+      });
+    }
+    if (d.service.dm) {
+      if (d.service.dm.flowText != null) { d.service.dm.flow = splitLines(d.service.dm.flowText); delete d.service.dm.flowText; }
+      if (d.service.dm.casesText != null) { d.service.dm.cases = splitLines(d.service.dm.casesText); delete d.service.dm.casesText; }
+    }
     if (d.hero.chipsText != null) { d.hero.chips = splitLines(d.hero.chipsText); delete d.hero.chipsText; }
   }
   function splitLines(s) {
@@ -1899,6 +1980,56 @@
       }
 
       /* 광고 상품 */
+      /* 광고 상품 */
+      case 'plan-add': {
+        if (!S.draft.service) S.draft.service = {};
+        var sv = S.draft.service;
+        sv.plans = Array.isArray(sv.plans) ? sv.plans : [];
+        sv.plans.push({
+          id: 'plan-' + Date.now().toString(36),
+          no: String(sv.plans.length + 1).padStart(2, '0'),
+          en: '', ko: '새 상품', price: null, priceNote: '', desc: '', fit: '',
+          includes: [], highlight: '', recommended: false, is_public: true
+        });
+        renderView();
+        break;
+      }
+      case 'plan-del': {
+        var pi = Number(v);
+        var pp = S.draft.service.plans[pi];
+        var okp = await confirmBox('“' + esc(pp && pp.ko ? pp.ko : '상품') + '”을(를) 목록에서 뺍니다. 저장 전까지는 DB에 반영되지 않습니다.', '빼기');
+        if (!okp) break;
+        S.draft.service.plans.splice(pi, 1);
+        renderView();
+        break;
+      }
+      case 'plan-move': {
+        var pair = v.split(':');
+        var from = Number(pair[0]), dir = Number(pair[1]);
+        var arr = S.draft.service.plans || [];
+        var to = from + dir;
+        if (to < 0 || to >= arr.length) break;
+        var tmp = arr[from]; arr[from] = arr[to]; arr[to] = tmp;
+        renderView();
+        break;
+      }
+      case 'option-add': {
+        if (!S.draft.service) S.draft.service = {};
+        var so = S.draft.service;
+        if (!Array.isArray(so.options)) so.options = (so.extras && so.extras.items) || [];
+        so.options.push({ id: 'opt-' + Date.now().toString(36), title: '', price: null, priceNote: '별도 협의', desc: '', is_public: true });
+        renderView();
+        break;
+      }
+      case 'option-del': {
+        var oi = Number(v);
+        var opt = S.draft.service.options[oi];
+        var oko = await confirmBox('“' + esc(opt && opt.title ? opt.title : '옵션') + '”을(를) 목록에서 뺍니다.', '빼기');
+        if (!oko) break;
+        S.draft.service.options.splice(oi, 1);
+        renderView();
+        break;
+      }
       case 'extra-add': {
         S.draft.service.extras = S.draft.service.extras || { title: '추가 협업 옵션', items: [] };
         S.draft.service.extras.items = S.draft.service.extras.items || [];
@@ -2004,6 +2135,15 @@
   document.addEventListener('input', syncDraft);
   document.addEventListener('change', function (e) {
     syncDraft(e);
+    var el = e.target.closest('[data-path]');
+    /* 대표 추천은 하나만 */
+    if (el && /\.recommended$/.test(el.getAttribute('data-path')) && el.checked && S.draft && S.draft.service) {
+      var rpath = el.getAttribute('data-path');
+      (S.draft.service.plans || []).forEach(function (p, i) {
+        if ('service.plans.' + i + '.recommended' !== rpath) p.recommended = false;
+      });
+      renderView();
+    }
     var f = e.target.closest('[data-upload]');
     if (f) handleUpload(f.getAttribute('data-upload'), f);
     if (e.target.id === 'importFile' && e.target.files && e.target.files[0]) {

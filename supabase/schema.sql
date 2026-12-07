@@ -78,6 +78,10 @@ create table if not exists public.mediakit_channels (
   why           jsonb not null default '{}'::jsonb,
   audience      jsonb not null default '{}'::jsonb,
   content_data  jsonb not null default '{}'::jsonb,
+  /* 광고 상품·단가(공개) — { plans:[{id,no,en,ko,price,priceNote,desc,fit,includes[],highlight,
+     recommended,badge,is_public}], options:[{id,title,price,priceNote,desc,is_public}],
+     dm:{enabled,title,price,priceLabel,desc,flow[],cases[],note},
+     agency:{title,body}, disclaimer, estimator:{enabled,title,sub,note}, note, ctaLabel } */
   service       jsonb not null default '{}'::jsonb,
   contact       jsonb not null default '{}'::jsonb,
   /* 업종 카테고리 [{key,label}] */
