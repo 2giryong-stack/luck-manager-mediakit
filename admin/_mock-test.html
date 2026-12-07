@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOCK TEST — 미디어킷 관리자</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="mock" content="true">
+<meta name="theme-color" content="#14120F">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2314120F'/%3E%3Ctext x='32' y='45' font-family='Helvetica,Arial,sans-serif' font-size='34' font-weight='700' fill='%23FFFFFF' text-anchor='middle'%3E관%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="admin.css?v=20261208a">
+</head>
+<body>
+
+<div id="boot" class="boot"><span class="spinner"></span><p>관리자 페이지를 불러오는 중…</p></div>
+
+<!-- ============ 로그인 ============ -->
+<section id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="lg-mark">복</span>
+      <div>
+        <b>복대리 탐방</b>
+        <span>BOKDAERI MEDIA · MEDIA KIT ADMIN</span>
+      </div>
+    </div>
+
+    <div id="loginForm">
+      <h1>미디어킷 관리자</h1>
+      <p class="login-sub">등록된 관리자 계정으로 로그인하세요.</p>
+      <form id="signinForm" autocomplete="on">
+        <label class="f">
+          <span class="f-label">이메일</span>
+          <input id="email" type="email" name="email" autocomplete="username" required placeholder="bbbxks@naver.com">
+        </label>
+        <label class="f">
+          <span class="f-label">비밀번호</span>
+          <span class="f-pw">
+            <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="••••••••">
+            <button type="button" class="pw-toggle" data-act="pw-toggle" aria-label="비밀번호 표시">보기</button>
+          </span>
+        </label>
+        <div id="loginError" class="alert alert--error" hidden></div>
+        <button class="btn btn--solid btn--block" type="submit" id="signinBtn">로그인</button>
+      </form>
+      <div class="login-links">
+        <button class="link" type="button" data-act="forgot">비밀번호를 잊으셨나요?</button>
+        <span>·</span>
+        <button class="link" type="button" data-act="signup-open">관리자 계정 만들기</button>
+      </div>
+    </div>
+
+    <div id="forgotForm" hidden>
+      <h1>비밀번호 재설정</h1>
+      <p class="login-sub">관리자 이메일로 재설정 링크를 보냅니다. 메일의 링크를 열면 새 비밀번호를 정할 수 있습니다.</p>
+      <form id="resetForm">
+        <label class="f">
+          <span class="f-label">이메일</span>
+          <input id="resetEmail" type="email" required placeholder="bbbxks@naver.com">
+        </label>
+        <div id="resetMsg" class="alert" hidden></div>
+        <button class="btn btn--solid btn--block" type="submit">재설정 메일 보내기</button>
+      </form>
+      <div class="login-links"><button class="link" type="button" data-act="forgot-back">← 로그인으로</button></div>
+    </div>
+
+    <div id="signupForm" hidden>
+      <h1>관리자 계정 만들기</h1>
+      <p class="login-sub">Supabase 의 <b>bbbxks@naver.com</b> 계정만 저장 권한을 가집니다. 아래 안내로 계정을 만든 뒤 로그인하세요.</p>
+      <ol class="setup-steps">
+        <li>Supabase Dashboard → <b>Authentication → Users → Add user</b></li>
+        <li>이메일 <b>bbbxks@naver.com</b>, 비밀번호 입력 후 <b>Auto Confirm User</b> 체크</li>
+        <li>또는 아래에서 가입 신청 후 메일 인증 링크 클릭</li>
+      </ol>
+      <form id="signupFormEl">
+        <label class="f">
+          <span class="f-label">이메일</span>
+          <input id="signupEmail" type="email" required value="bbbxks@naver.com">
+        </label>
+        <label class="f">
+          <span class="f-label">비밀번호 (8자 이상)</span>
+          <input id="signupPassword" type="password" minlength="8" required>
+        </label>
+        <div id="signupMsg" class="alert" hidden></div>
+        <button class="btn btn--solid btn--block" type="submit">가입 신청</button>
+      </form>
+      <div class="login-links"><button class="link" type="button" data-act="signup-back">← 로그인으로</button></div>
+    </div>
+
+    <div id="recoveryForm" hidden>
+      <h1>새 비밀번호 설정</h1>
+      <p class="login-sub">메일 링크로 본인 확인이 끝났습니다. 새 비밀번호를 입력하세요.</p>
+      <form id="newPasswordForm">
+        <label class="f">
+          <span class="f-label">새 비밀번호 (8자 이상)</span>
+          <input id="newPassword" type="password" minlength="8" required>
+        </label>
+        <div id="recoveryMsg" class="alert" hidden></div>
+        <button class="btn btn--solid btn--block" type="submit">비밀번호 변경</button>
+      </form>
+    </div>
+
+    <div class="login-foot">
+      <span>DB · Supabase</span>
+      <a href="../" target="_blank" rel="noopener">공개 미디어킷 ↗</a>
+    </div>
+  </div>
+
+  <details class="setup-help">
+    <summary>처음 설정이 필요하신가요?</summary>
+    <ol>
+      <li>Supabase Dashboard → <b>SQL Editor</b> 에서 저장소의 <code>supabase/schema.sql</code> 전체를 실행합니다.</li>
+      <li>같은 화면에서 <b>Authentication → Users → Add user</b> 로 관리자 계정을 만듭니다(이메일 <b>bbbxks@naver.com</b>, Auto Confirm 체크).</li>
+      <li>로그인 후 대시보드의 <b>초기 데이터 DB에 불러오기</b>를 누르면 현재 미디어킷 데이터가 DB로 들어갑니다.</li>
+    </ol>
+  </details>
+</section>
+
+<!-- ============ 관리자 앱 ============ -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="side-brand">
+      <span class="lg-mark">복</span>
+      <div><b>복대리 탐방</b><span>MEDIA KIT ADMIN</span></div>
+    </div>
+    <nav class="side-nav" id="sideNav" aria-label="관리 메뉴"></nav>
+    <div class="side-foot">
+      <a href="../" target="_blank" rel="noopener" class="side-link">공개 미디어킷 ↗</a>
+      <button class="side-link" type="button" data-act="logout">로그아웃</button>
+    </div>
+  </aside>
+  <div class="drawer-back" id="drawerBack" data-act="drawer-close" hidden></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn only-mobile" type="button" data-act="drawer" aria-label="메뉴 열기">☰</button>
+      <div class="topbar-title">
+        <b id="topName">복대리 탐방</b>
+        <span id="topState" class="pill pill--muted">상태 확인 중</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn--ghost btn--xs" type="button" data-act="preview">미리보기</button>
+        <button class="btn btn--solid btn--xs" type="button" data-act="publish">최종 공개 반영</button>
+      </div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script src="../data.js?v=20261208a"></script>
+<script src="_mock-backend.js"></script>
+<script src="app.js?v=20261208a"></script>
+</body>
+</html>

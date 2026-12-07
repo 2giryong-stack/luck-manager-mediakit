@@ -641,17 +641,153 @@ a.info-value:hover{color:#F0B79F}
   </div>
 </div>
 
-<script src="data.js?v=20261207b"></script>
+<script src="data.js?v=20261208a"></script>
+<script src="assets/mediakit-live.js?v=20261208a"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <script>
 (function () {
-  var D = window.MEDIAKIT;
-  if (!D) {
+  var BASE = window.MEDIAKIT;
+  if (!BASE) {
     Array.prototype.forEach.call(document.querySelectorAll('.reveal'), function (el) { el.classList.add('in'); });
     return;
   }
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
+
+  /* ---------- Supabase 데이터 → 화면 데이터(data.js 구조) ---------- */
+  function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+  function overlay(base, patch) { return isObj(patch) ? Object.assign({}, base, patch) : base; }
+  function numOrNull(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function dotDate(v) { return v ? String(v).replace(/-/g, '.') : ''; }
+
+  function mapItem(r) {
+    return {
+      id: r.slug || String(r.id || ''),
+      title: r.title || '',
+      type: r.type || '',
+      categories: Array.isArray(r.categories) ? r.categories.slice() : [],
+      collab: r.collab === 'paid' ? 'paid' : r.collab === 'editorial' ? 'press' : '',
+      priority: (r.pinned ? 100000 : 0) + (1000 - (Number(r.sort_order) || 0)),
+      thumb: r.thumb_url || '',
+      link: r.post_url || '',
+      publishedAt: r.published_at || '',
+      collectedAt: dotDate(r.metrics_updated_at),
+      objective: r.campaign_goal || '',
+      work: r.production_note || '',
+      metrics: {
+        views: numOrNull(r.views),
+        reach: numOrNull(r.reach),
+        likes: numOrNull(r.likes),
+        comments: numOrNull(r.comments),
+        saves: numOrNull(r.saves),
+        shares: numOrNull(r.shares),
+        nonFollowerPct: numOrNull(r.non_follower_ratio)
+      },
+      metricFlags: isObj(r.visible_metrics) ? r.visible_metrics : null
+    };
+  }
+
+  function buildData(res) {
+    if (!res || !res.channel) return BASE;
+    var ch = res.channel;
+    var settings = isObj(ch.admin_settings) ? ch.admin_settings : {};
+    var sections = isObj(ch.sections) ? ch.sections : {};
+    var items = (res.items || []).map(mapItem);
+
+    var D = Object.assign({}, BASE);
+    D.meta = {
+      brandKo: ch.name || BASE.meta.brandKo,
+      brandEn: ch.brand_en || BASE.meta.brandEn,
+      handle: ch.handle || BASE.meta.handle,
+      label: ch.label || BASE.meta.label,
+      asOf: ch.as_of || BASE.meta.asOf,
+      source: ch.source || BASE.meta.source
+    };
+    D.hero = overlay(BASE.hero, ch.hero);
+    D.performance = overlay(BASE.performance, ch.performance);
+    D.why = overlay(BASE.why, ch.why);
+    D.audience = overlay(BASE.audience, ch.audience);
+    D.content = overlay(BASE.content, ch.content_data);
+    D.service = overlay(BASE.service, ch.service);
+    D.contact = overlay(BASE.contact, ch.contact);
+    D.sections = sections;
+
+    var cats = Array.isArray(ch.categories) ? ch.categories : [];
+    D.portfolio = Object.assign({}, BASE.portfolio, {
+      categories: cats.length ? cats : BASE.portfolio.categories,
+      /* 시드·관리자에서 목록을 한 번이라도 채운 채널이면 DB 목록을 그대로 씁니다 */
+      items: (settings.items_initialized === true || items.length) ? items : BASE.portfolio.items
+    });
+
+    D.partners = Object.assign({}, BASE.partners, {
+      brands: (res.partners || []).map(function (r) {
+        return {
+          name: r.name || '',
+          logo: r.logo_url || '',
+          type: r.collab === 'paid' ? 'paid' : r.collab === 'editorial' ? 'press' : ''
+        };
+      })
+    });
+
+    var cases = (res.cases || []).map(function (r) {
+      var extra = [r.saves_shares, r.highlights].filter(function (x) { return x; }).join(' · ');
+      return {
+        brand: r.brand || '',
+        campaign: r.campaign_name || '',
+        thumb: r.image_url || '',
+        objective: r.goal || '',
+        work: r.approach || '',
+        metrics: {
+          views: numOrNull(r.views), reach: numOrNull(r.reach),
+          saves: numOrNull(r.saves), shares: numOrNull(r.shares)
+        },
+        other: extra,
+        collectedAt: dotDate(r.metrics_updated_at),
+        link: r.post_url || ''
+      };
+    });
+    D.caseStudies = Object.assign({}, BASE.caseStudies, {
+      enabled: sections.cases !== false && cases.length > 0,
+      items: cases
+    });
+    return D;
+  }
+
+  /* 섹션별 공개/비공개 — 관리자에서 끈 섹션은 화면·메뉴에서 숨깁니다 */
+  function applySections(D) {
+    var s = D.sections || {};
+    var ids = {
+      performance: 'performance', why: 'why', audience: 'audience', partners: 'partners',
+      portfolio: 'portfolio', cases: 'cases', content: 'content', service: 'service', contact: 'contact'
+    };
+    Object.keys(ids).forEach(function (key) {
+      var on = s[key] !== false;
+      var el = document.getElementById(ids[key]);
+      if (el) el.hidden = !on;
+      Array.prototype.forEach.call(document.querySelectorAll('a[href="#' + ids[key] + '"]'), function (a) {
+        if (a.closest('.nav') || a.closest('.hero-jump')) a.hidden = !on;
+      });
+    });
+  }
+
+  function showPreviewBar() {
+    if (document.getElementById('mkPreviewBar')) return;
+    var bar = document.createElement('div');
+    bar.id = 'mkPreviewBar';
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#14120F;color:#fff;' +
+      'font:600 12.5px/1.5 Pretendard,system-ui,sans-serif;letter-spacing:.02em;padding:10px 16px;text-align:center';
+    bar.innerHTML = '미리보기 — 저장된 초안으로 표시 중 · 비공개 항목 포함 · <a href="' + window.location.pathname +
+      '" style="color:#fff;text-decoration:underline">공개 페이지로</a>';
+    document.body.appendChild(bar);
+    document.body.style.paddingBottom = '42px';
+  }
+
+  function boot(D, res) {
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -676,20 +812,22 @@ a.info-value:hover{color:#F0B79F}
       (sub ? '<p class="sec-sub">' + esc(sub) + '</p>' : '');
   }
 
-  /* 섹션 번호 — 케이스 스터디가 비공개(enabled:false)면 이후 번호를 한 칸 당깁니다 */
+  /* 섹션 번호 — 비공개 섹션(케이스 스터디 포함)은 번호에서도 빠집니다 */
   var NUM = (function () {
+    var s = D.sections || {};
     var CSx = D.caseStudies;
-    var caseOn = !!(CSx && CSx.enabled && CSx.items && CSx.items.length);
+    var caseOn = !!(CSx && CSx.enabled && CSx.items && CSx.items.length) && s.cases !== false;
+    var order = [
+      ['perf', 'performance'], ['why', 'why'], ['audience', 'audience'], ['partners', 'partners'],
+      ['portfolio', 'portfolio'], ['cases', 'cases'], ['content', 'content'], ['service', 'service'],
+      ['contact', 'contact']
+    ];
     var n = 2, m = {};
-    m.perf = n++;
-    m.why = n++;
-    m.audience = n++;
-    m.partners = n++;
-    m.portfolio = n++;
-    if (caseOn) m.cases = n++;
-    m.content = n++;
-    m.service = n++;
-    m.contact = n++;
+    order.forEach(function (pair) {
+      var key = pair[0];
+      var shown = pair[1] === 'cases' ? caseOn : s[pair[1]] !== false;
+      m[key] = shown ? n++ : 0;
+    });
     return m;
   })();
   function no(k) { return String(NUM[k]).padStart(2, '0'); }
@@ -1120,7 +1258,9 @@ a.info-value:hover{color:#F0B79F}
     if (it.collab === 'paid') tags += '<span class="pm-tag pm-tag--paid">유료 광고 협업</span>';
     else if (it.collab === 'press') tags += '<span class="pm-tag">일반 취재</span>';
 
-    var visible = PF.visibleMetrics || [];
+    var visible = (PF.visibleMetrics || []).filter(function (k) {
+      return !(it.metricFlags && it.metricFlags[k] === false);
+    });
     var metrics = (PF.metricDefs || []).filter(function (d) {
       return visible.indexOf(d.key) !== -1 && it.metrics && hasValue(it.metrics[d.key]);
     }).map(function (d) {
@@ -1371,6 +1511,22 @@ a.info-value:hover{color:#F0B79F}
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  applySections(D);
+  if (res && res.source === 'preview') showPreviewBar();
+  }
+
+  /* ---------- 실행: Supabase 실시간 데이터 → 없으면 data.js 기본값 ---------- */
+  var ready = (window.MediakitLive && window.MediakitLive.load) ? window.MediakitLive.load() : null;
+  if (!ready || !ready.then) {
+    boot(BASE, null);
+  } else {
+    ready.then(function (res) {
+      boot(buildData(res), res);
+    }).catch(function () {
+      boot(BASE, null);
+    });
+  }
 })();
 </script>
 </body>

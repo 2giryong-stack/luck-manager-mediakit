@@ -1,0 +1,2186 @@
+/* ============================================================
+   복대리 탐방 미디어킷 관리자 — 화면/동작
+   ------------------------------------------------------------
+   AdminBackend(backend.js) 위에서 동작합니다.
+   뷰 전환은 renderView(), 모든 클릭은 [data-act] 위임으로 처리합니다.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var B = window.AdminBackend;
+  var DEFAULTS = window.MEDIAKIT || null;
+  var CH = (B && B.config && B.config.channel) || 'luck__manager';
+
+  if (!B) {
+    document.getElementById('boot').innerHTML = '<p style="max-width:320px;text-align:center;line-height:1.7">관리자 스크립트를 불러오지 못했습니다.<br>페이지를 새로고침해 주세요.</p>';
+    return;
+  }
+
+  /* ---------- 상태 ---------- */
+  var S = {
+    view: 'dashboard',
+    session: null,
+    channel: null,
+    draft: null,
+    items: [],
+    partners: [],
+    cases: [],
+    integration: null,
+    setupIssue: null,
+    selected: {},
+    filter: { q: '', cat: 'all', type: 'all', collab: 'all', pub: 'all' },
+    csv: null,
+    busy: false
+  };
+
+  var MENU = [
+    { key: 'dashboard', label: '대시보드', ico: '▥' },
+    { key: 'insights', label: '채널 인사이트', ico: '◔' },
+    { key: 'contents', label: '콘텐츠 관리', ico: '▤' },
+    { key: 'categories', label: '업종별 카테고리', ico: '◇' },
+    { key: 'brands', label: '브랜드 관리', ico: '◈' },
+    { key: 'cases', label: '광고 캠페인 관리', ico: '◎' },
+    { key: 'plans', label: '광고 상품 관리', ico: '▣' },
+    { key: 'settings', label: '미디어킷 설정', ico: '⚙' },
+    { key: 'instagram', label: '인스타그램 연동', ico: '⌾' },
+    { key: 'backup', label: '데이터 백업·설정', ico: '⇩' }
+  ];
+
+  var SECTION_KEYS = [
+    { key: 'performance', label: '채널 성과' },
+    { key: 'why', label: '협업 이유 (WHY)' },
+    { key: 'audience', label: '타깃 분석' },
+    { key: 'partners', label: '브랜드 파트너' },
+    { key: 'portfolio', label: '업종별 레퍼런스' },
+    { key: 'cases', label: '케이스 스터디' },
+    { key: 'content', label: '콘텐츠 성과' },
+    { key: 'service', label: '광고 상품' },
+    { key: 'contact', label: '문의' }
+  ];
+
+  var METRIC_DEFS = [
+    { key: 'views', label: '조회수' }, { key: 'reach', label: '도달 계정' },
+    { key: 'likes', label: '좋아요' }, { key: 'comments', label: '댓글' },
+    { key: 'saves', label: '저장' }, { key: 'shares', label: '공유' },
+    { key: 'nonFollowerPct', label: '비팔로워 비중' }
+  ];
+
+  /* ---------- 유틸 ---------- */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function fmt(n) {
+    if (n === null || n === undefined || n === '') return '—';
+    var v = Number(n);
+    if (!isFinite(v)) return '—';
+    return v.toLocaleString('ko-KR');
+  }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function nowStamp() {
+    try { return new Date().toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }); }
+    catch (e) { return new Date().toISOString(); }
+  }
+  function val(el) {
+    if (!el) return '';
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'number') return el.value === '' ? null : Number(el.value);
+    return el.value;
+  }
+  function setPath(obj, path, v) {
+    var parts = path.split('.');
+    var cur = obj;
+    for (var i = 0; i < parts.length - 1; i++) {
+      var k = parts[i];
+      if (cur[k] == null || typeof cur[k] !== 'object') {
+        cur[k] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+      }
+      cur = cur[k];
+    }
+    cur[parts[parts.length - 1]] = v;
+  }
+  function getPath(obj, path) {
+    return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj);
+  }
+  function debounce(fn, ms) {
+    var t = null;
+    return function () {
+      var args = arguments, self = this;
+      window.clearTimeout(t);
+      t = window.setTimeout(function () { fn.apply(self, args); }, ms || 200);
+    };
+  }
+
+  var toastTimer = null;
+  function toast(msg, kind) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.className = 'toast' + (kind ? ' is-' + kind : '');
+    t.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { t.hidden = true; }, kind === 'error' ? 5200 : 2600);
+  }
+  function errText(e) {
+    if (!e) return '알 수 없는 오류가 발생했습니다.';
+    if (e.code === 'PGRST205') return 'DB 테이블이 아직 없습니다. Supabase SQL Editor 에서 supabase/schema.sql 을 먼저 실행하세요.';
+    if (e.code === '42501' || /permission|policy/i.test(e.message || '')) return '권한이 없습니다. 관리자 계정(bbbxks@naver.com)으로 로그인했는지 확인하세요.';
+    if (/Invalid login credentials/i.test(e.message || '')) return '이메일 또는 비밀번호가 올바르지 않습니다.';
+    if (/Email not confirmed/i.test(e.message || '')) return '이메일 인증이 필요합니다. 받은 메일의 인증 링크를 먼저 열어 주세요.';
+    return e.message || String(e);
+  }
+
+  /* ---------- 모달 ---------- */
+  function openModal(title, body, foot, opts) {
+    var root = $('#modalRoot');
+    root.innerHTML =
+      '<div class="modal" role="dialog" aria-modal="true">' +
+        '<div class="modal-back" data-close></div>' +
+        '<div class="modal-card' + (opts && opts.wide ? ' modal-card--wide' : '') + '">' +
+          '<div class="modal-head"><h2>' + esc(title) + '</h2><button class="x" type="button" data-close aria-label="닫기">✕</button></div>' +
+          '<div class="modal-body">' + body + '</div>' +
+          '<div class="modal-foot">' + (foot || '<button class="btn" type="button" data-close>닫기</button>') + '</div>' +
+        '</div>' +
+      '</div>';
+    var first = root.querySelector('input,select,textarea,button:not(.x)');
+    if (first) window.setTimeout(function () { try { first.focus(); } catch (e) {} }, 30);
+  }
+  function closeModal() { $('#modalRoot').innerHTML = ''; }
+  function confirmBox(msg, okLabel) {
+    return new Promise(function (resolve) {
+      openModal('확인', '<p style="font-size:13.5px;line-height:1.75">' + msg + '</p>',
+        '<button class="btn" type="button" data-close>취소</button>' +
+        '<button class="btn btn--danger" type="button" id="confirmOk">' + esc(okLabel || '확인') + '</button>');
+      $('#confirmOk').addEventListener('click', function () { closeModal(); resolve(true); });
+      $('#modalRoot').addEventListener('click', function (e) {
+        if (e.target.closest('[data-close]')) resolve(false);
+      }, { once: true });
+    });
+  }
+
+  /* ============================================================
+     인증 / 부트
+     ============================================================ */
+  function showLogin() {
+    $('#app').hidden = true;
+    $('#login').hidden = false;
+    $('#boot').hidden = true;
+    $('#loginForm').hidden = false;
+    $('#forgotForm').hidden = true;
+    $('#signupForm').hidden = true;
+    $('#recoveryForm').hidden = true;
+  }
+  function showLoginPanel(which) {
+    $('#loginForm').hidden = which !== 'login';
+    $('#forgotForm').hidden = which !== 'forgot';
+    $('#signupForm').hidden = which !== 'signup';
+    $('#recoveryForm').hidden = which !== 'recovery';
+    var err = $('#loginError'); if (err) err.hidden = true;
+  }
+
+  function enterApp(session) {
+    S.session = session;
+    $('#login').hidden = true;
+    $('#boot').hidden = true;
+    $('#app').hidden = false;
+    renderNav();
+    loadData();
+  }
+
+  function loadData(opts) {
+    opts = opts || {};
+    S.setupIssue = null;
+    var prevDraft = S.draft, prevChannel = S.channel;
+    var dirty = false;
+    try { dirty = !!(prevDraft && prevChannel && JSON.stringify(prevDraft) !== JSON.stringify(prevChannel)); } catch (e) { dirty = false; }
+    return B.api.loadAll().then(function (data) {
+      S.channel = data.channel;
+      S.draft = data.channel ? clone(data.channel) : null;
+      S.items = data.items || [];
+      S.partners = data.partners || [];
+      S.cases = data.cases || [];
+      S.selected = S.selected || {};
+      /* 다른 목록을 새로고침해도 저장 안 한 설정 초안은 유지 */
+      if (S.draft && dirty && prevDraft) S.draft = prevDraft;
+      if (S.channel) ensureDraftShape();
+      renderTopState();
+      if (!opts.silent) renderView();
+      return B.api.loadIntegration().then(function (ig) {
+        S.integration = ig;
+        return data;
+      }).catch(function () { return data; });
+    }).catch(function (e) {
+      S.setupIssue = e;
+      S.channel = null;
+      S.draft = null;
+      S.items = [];
+      S.partners = [];
+      S.cases = [];
+      renderTopState();
+      if (!opts.silent) renderView();
+      return null;
+    });
+  }
+
+  function ensureDraftShape() {
+    var d = S.draft;
+    var base = DEFAULTS || {};
+    ['hero', 'performance', 'why', 'audience', 'content_data', 'service', 'contact', 'sections', 'admin_settings'].forEach(function (k) {
+      if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = clone(base[k === 'content_data' ? 'content' : k]) || {};
+    });
+    if (!Array.isArray(d.categories) || !d.categories.length) {
+      d.categories = clone((base.portfolio && base.portfolio.categories) || []);
+    }
+    if (!d.hero.total) d.hero.total = { approx: true, value: 1530, wan: '만', suffix: '회 달성' };
+    if (!Array.isArray(d.hero.chips)) d.hero.chips = [];
+    if (!d.contact.info) d.contact.info = [];
+    if (!d.service.plans) d.service.plans = [];
+  }
+
+  function renderTopState() {
+    var name = (S.draft && S.draft.name) || '복대리 탐방';
+    $('#topName').textContent = name;
+    var st = $('#topState');
+    if (S.setupIssue) {
+      st.className = 'pill pill--danger';
+      st.textContent = 'DB 준비 필요';
+      return;
+    }
+    if (!S.channel) {
+      st.className = 'pill pill--warn';
+      st.textContent = '초기 데이터 없음';
+      return;
+    }
+    st.className = S.channel.is_published ? 'pill pill--ok' : 'pill pill--muted';
+    st.textContent = S.channel.is_published ? '공개 중' : '초안';
+  }
+
+  function renderNav() {
+    $('#sideNav').innerHTML = MENU.map(function (m) {
+      return '<button class="nav-item' + (S.view === m.key ? ' is-active' : '') + '" type="button" data-act="nav" data-val="' + m.key + '">' +
+        '<span class="n-ico">' + m.ico + '</span>' + esc(m.label) + '</button>';
+    }).join('');
+  }
+
+  /* ============================================================
+     뷰 렌더
+     ============================================================ */
+  function renderView() {
+    renderNav();
+    var html = '';
+    switch (S.view) {
+      case 'insights': html = viewInsights(); break;
+      case 'contents': html = viewContents(); break;
+      case 'categories': html = viewCategories(); break;
+      case 'brands': html = viewBrands(); break;
+      case 'cases': html = viewCases(); break;
+      case 'plans': html = viewPlans(); break;
+      case 'settings': html = viewSettings(); break;
+      case 'instagram': html = viewInstagram(); break;
+      case 'backup': html = viewBackup(); break;
+      default: html = viewDashboard();
+    }
+    $('#view').innerHTML = html;
+    if (S.view === 'contents') {
+      var q = $('#fq');
+      if (q) q.value = S.filter.q;
+    }
+    $('#app').classList.remove('drawer-open');
+  }
+
+  function pageHead(title, desc, actions) {
+    return '<div class="page-head"><div><h1>' + esc(title) + '</h1>' +
+      (desc ? '<p>' + desc + '</p>' : '') + '</div>' +
+      (actions ? '<div class="btn-row">' + actions + '</div>' : '') + '</div>';
+  }
+
+  function setupCard() {
+    if (!S.setupIssue) return '';
+    return '<div class="card setup-card">' +
+      '<div class="card-head"><h2>DB 준비가 필요합니다</h2><span class="pill pill--warn">1회 설정</span></div>' +
+      '<p class="card-sub">' + esc(errText(S.setupIssue)) + '</p>' +
+      '<ol class="setup-steps" style="margin-top:12px">' +
+        '<li>Supabase Dashboard → <b>SQL Editor</b> → 저장소의 <code>supabase/schema.sql</code> 전체 실행</li>' +
+        '<li><b>Authentication → Users → Add user</b> 로 <b>bbbxks@naver.com</b> 관리자 계정 생성 (Auto Confirm 체크)</li>' +
+        '<li>이 화면을 새로고침한 뒤 대시보드에서 <b>초기 데이터 DB에 불러오기</b> 클릭</li>' +
+      '</ol>' +
+      '<div class="btn-row" style="margin-top:14px"><button class="btn btn--solid" type="button" data-act="reload">새로고침</button>' +
+      '<a class="btn" href="../supabase/schema.sql" target="_blank" rel="noopener">schema.sql 보기</a></div>' +
+      '</div>';
+  }
+
+  /* ---------- 1. 대시보드 ---------- */
+  function viewDashboard() {
+    var d = S.draft;
+    var pubCount = S.items.filter(function (i) { return i.is_public; }).length;
+    var upd = S.channel && S.channel.updated_at
+      ? new Date(S.channel.updated_at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+      : '—';
+    var hiddenSections = SECTION_KEYS.filter(function (s) { return d && d.sections && d.sections[s.key] === false; });
+
+    var html = pageHead('대시보드',
+      '미디어킷 공개 상태와 콘텐츠 현황입니다. 저장한 내용은 공개 페이지에 바로 반영됩니다.',
+      '<button class="btn" type="button" data-act="preview">미리보기</button>' +
+      '<a class="btn btn--solid" href="../" target="_blank" rel="noopener">공개 미디어킷 ↗</a>');
+
+    if (S.setupIssue) return html + setupCard();
+
+    html += '<div class="stat-grid">' +
+      stat('공개 상태', S.channel && S.channel.is_published ? '공개 중' : (S.channel ? '초안' : '미설정'),
+        S.channel && S.channel.published_at ? '최종 반영 ' + new Date(S.channel.published_at).toLocaleDateString('ko-KR') : '') +
+      stat('콘텐츠', fmt(S.items.length), '공개 ' + fmt(pubCount) + '개') +
+      stat('브랜드 파트너', fmt(S.partners.length), '공개 ' + fmt(S.partners.filter(function (p) { return p.is_public; }).length) + '개') +
+      stat('캠페인 사례', fmt(S.cases.length), '공개 ' + fmt(S.cases.filter(function (c) { return c.is_public; }).length) + '개') +
+      stat('마지막 업데이트', '<span style="font-size:13px;font-weight:600">' + esc(upd) + '</span>', '') +
+      '</div>';
+
+    html += '<div class="split">';
+
+    html += '<div class="card"><div class="card-head"><h2>공개 미디어킷</h2></div>' +
+      '<p class="card-sub">광고주에게 공유하는 페이지입니다. 모든 저장이 실시간으로 반영되며, 아래 버튼은 캐시를 피해 새로 엽니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn" type="button" data-act="copy-link">주소 복사</button>' +
+        '<button class="btn" type="button" data-act="preview">미리보기(새 탭)</button>' +
+        '<a class="btn" href="../" target="_blank" rel="noopener">페이지 열기 ↗</a>' +
+      '</div>' +
+      (hiddenSections.length
+        ? '<p class="hint">현재 비공개 섹션: ' + hiddenSections.map(function (s) { return esc(s.label); }).join(', ') + '</p>'
+        : '<p class="hint">모든 섹션이 공개 중입니다.</p>') +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>초기 데이터</h2></div>' +
+      '<p class="card-sub">현재 미디어킷(data.js)의 수치·타깃·콘텐츠 11건·광고 상품을 DB로 한 번에 넣습니다. 이미 채널 데이터가 있으면 덮어쓰기 전에 확인합니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn btn--accent" type="button" data-act="seed">초기 데이터 DB에 불러오기</button>' +
+      '</div>' +
+      '<p class="hint">SQL 로 넣고 싶으면 저장소의 <code>supabase/seed.sql</code> 을 SQL Editor 에서 실행하세요.</p>' +
+      '</div>';
+
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>설정 체크리스트</h2></div><ul class="checklist">' +
+      ck(!!S.channel, '채널 데이터', S.channel ? '연결됨' : '초기 데이터를 불러오세요') +
+      ck(S.items.length > 0, '콘텐츠 등록', S.items.length + '건') +
+      ck(!!(S.draft && S.draft.categories && S.draft.categories.length), '업종 카테고리', (S.draft && S.draft.categories ? S.draft.categories.length : 0) + '개') +
+      ck(!!(S.integration && S.integration.instagram && S.integration.instagram.token), '인스타그램 연동', '연동 준비 필요 — CSV 일괄 업로드로 즉시 반영') +
+      '</ul></div>';
+
+    return html;
+  }
+  function stat(label, value, foot) {
+    return '<div class="stat"><p class="s-label">' + esc(label) + '</p>' +
+      '<p class="s-value">' + value + '</p>' +
+      (foot ? '<p class="s-foot">' + esc(foot) + '</p>' : '') + '</div>';
+  }
+  function ck(on, label, note) {
+    return '<li><span class="ck ' + (on ? 'ck--on' : 'ck--off') + '">' + (on ? '✓' : '·') + '</span>' +
+      '<span><b style="font-weight:600">' + esc(label) + '</b> — ' + esc(note) + '</span></li>';
+  }
+
+  /* ---------- 폼 도우미 ---------- */
+  function f(label, inner, hint) {
+    return '<label class="f"><span class="f-label">' + esc(label) + '</span>' + inner +
+      (hint ? '<span class="f-hint">' + hint + '</span>' : '') + '</label>';
+  }
+  function tf(path, v, ph) {
+    return '<input type="text" data-path="' + path + '" value="' + esc(v == null ? '' : v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>';
+  }
+  function nf(path, v, ph) {
+    return '<input type="number" data-path="' + path + '" value="' + (v == null ? '' : esc(v)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>';
+  }
+  function df(path, v) {
+    return '<input type="date" data-path="' + path + '" value="' + esc(v || '') + '">';
+  }
+  function af(path, v, rows) {
+    return '<textarea data-path="' + path + '" rows="' + (rows || 3) + '">' + esc(v == null ? '' : v) + '</textarea>';
+  }
+  function cb(path, on, label) {
+    return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (on ? ' checked' : '') + '> ' + esc(label) + '</label>';
+  }
+  function ro(v, ph) {
+    return '<input type="text" value="' + esc(v == null ? '' : v) + '" placeholder="' + esc(ph || '') + '" disabled>';
+  }
+
+  /* ---------- 2. 채널 인사이트 ---------- */
+  function viewInsights() {
+    if (S.setupIssue) return pageHead('채널 인사이트', '성과 수치와 타깃 분포를 수정합니다.') + setupCard();
+    if (!S.channel) return pageHead('채널 인사이트') + emptyChannel();
+
+    var p = S.draft.performance || {};
+    var a = S.draft.audience || {};
+    var html = pageHead('채널 인사이트',
+      '성과 수치·기준일·성별/지역 분포를 고칩니다. 저장하면 공개 페이지 숫자와 그래프가 바로 바뀝니다.',
+      '<button class="btn btn--solid" type="button" data-act="save-insights">저장</button>');
+
+    html += '<div class="card"><div class="card-head"><h2>기준 정보</h2></div><div class="form-row form-row--3">' +
+      f('기준일 (표시용)', tf('as_of', S.draft.as_of, '2026.12.07')) +
+      f('출처', tf('source', S.draft.source, 'Instagram Insights')) +
+      f('페이지 라벨', tf('label', S.draft.label, 'MEDIA KIT 2026')) +
+      '</div>' +
+      f('집계 기준 각주', af('performance.footnote', p.footnote, 2)) +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>핵심 성과 수치</h2><span class="card-sub">히어로 큰 숫자는 아래 "최근 6개월 누적 조회수"와 연동됩니다.</span></div>';
+    (p.metrics || []).forEach(function (m, i) {
+      html += '<div style="padding:12px 0;border-bottom:1px solid var(--line-2)">' +
+        '<p style="font-size:12.5px;font-weight:600;margin-bottom:8px">' + esc(m.label) +
+          (m.level === 'primary' ? ' <span class="chip chip--paid">대표</span>' : '') + '</p>' +
+        '<div class="form-row form-row--3">' +
+          f('값', nf('performance.metrics.' + i + '.value', m.value)) +
+          f('소수 자릿수', nf('performance.metrics.' + i + '.decimals', m.decimals || 0)) +
+          f('단위', tf('performance.metrics.' + i + '.unit', m.unit)) +
+        '</div>' +
+        '<div class="form-row">' +
+          f('보조 표기', tf('performance.metrics.' + i + '.note', m.note)) +
+          '<div style="padding-top:22px">' + cb('performance.metrics.' + i + '.approx', !!m.approx, '"약" 붙이기') + '</div>' +
+        '</div>' +
+      '</div>';
+    });
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>성별 분포</h2></div>';
+    (a.gender && a.gender.rows ? a.gender.rows : []).forEach(function (r, i) {
+      html += '<div class="form-row form-row--3" style="align-items:end;margin-bottom:8px">' +
+        f('구분', tf('audience.gender.rows.' + i + '.label', r.label)) +
+        f('여성 %', nf('audience.gender.rows.' + i + '.female', r.female)) +
+        f('남성 %', nf('audience.gender.rows.' + i + '.male', r.male)) +
+        '</div>';
+    });
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>지역 분포</h2><span class="card-sub">서울 강조는 "강조" 체크로 조정합니다.</span></div>';
+    (a.region && a.region.groups ? a.region.groups : []).forEach(function (g, gi) {
+      html += '<div style="margin-bottom:14px"><p style="font-size:12.5px;font-weight:600;margin-bottom:8px">' + esc(g.label) + '</p><div class="table-wrap"><table class="table"><thead><tr><th>지역</th><th>비중(%)</th><th>강조</th><th>기타</th><th></th></tr></thead><tbody>';
+      (g.rows || []).forEach(function (r, ri) {
+        var base = 'audience.region.groups.' + gi + '.rows.' + ri;
+        html += '<tr>' +
+          '<td>' + tf(base + '.name', r.name) + '</td>' +
+          '<td class="num">' + nf(base + '.value', r.value) + '</td>' +
+          '<td>' + cb(base + '.key', !!r.key, '강조') + '</td>' +
+          '<td>' + cb(base + '.rest', !!r.rest, '기타') + '</td>' +
+          '<td><button class="mini-btn" type="button" data-act="region-del" data-val="' + gi + ':' + ri + '">✕</button></td>' +
+          '</tr>';
+      });
+      html += '</tbody></table></div>' +
+        '<button class="btn btn--xs" type="button" data-act="region-add" data-val="' + gi + '" style="margin-top:8px">+ 지역 행 추가</button></div>';
+    });
+    html += '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>타깃 문구</h2></div>' +
+      f('섹션 제목', tf('audience.title', a.title)) +
+      f('섹션 설명', af('audience.sub', a.sub, 2)) +
+      f('하단 한 줄', tf('audience.note', a.note)) + '</div>';
+
+    html += '<div class="btn-row" style="justify-content:flex-end;margin-bottom:40px">' +
+      '<button class="btn btn--solid" type="button" data-act="save-insights">저장</button></div>';
+    return html;
+  }
+
+  function emptyChannel() {
+    return '<div class="card"><div class="empty"><b>채널 데이터가 없습니다</b>' +
+      '대시보드에서 초기 데이터를 불러오면 바로 편집할 수 있습니다.</div>' +
+      '<div class="btn-row" style="justify-content:center"><button class="btn btn--accent" type="button" data-act="seed">초기 데이터 DB에 불러오기</button></div></div>' +
+      setupCard();
+  }
+
+  /* ---------- 3. 콘텐츠 관리 ---------- */
+  function sortedItems() {
+    return S.items.slice().sort(function (a, b) {
+      if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
+      if ((a.sort_order || 0) !== (b.sort_order || 0)) return (a.sort_order || 0) - (b.sort_order || 0);
+      return String(b.published_at || '').localeCompare(String(a.published_at || ''));
+    });
+  }
+  function filteredItems() {
+    var q = S.filter.q.trim().toLowerCase();
+    return sortedItems().filter(function (it) {
+      if (q) {
+        var hay = [it.title, it.slug, it.brand, (it.categories || []).join(' ')].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      if (S.filter.cat !== 'all' && (it.categories || []).indexOf(S.filter.cat) === -1) return false;
+      if (S.filter.type !== 'all' && (it.type || '') !== S.filter.type) return false;
+      if (S.filter.collab !== 'all' && (it.collab || '') !== S.filter.collab) return false;
+      if (S.filter.pub !== 'all' && String(!!it.is_public) !== S.filter.pub) return false;
+      return true;
+    });
+  }
+  function catLabelOf(item) {
+    var cfg = S.draft && S.draft.categories ? S.draft.categories : [];
+    var byKey = {};
+    cfg.forEach(function (c) { byKey[c.key] = c.label; });
+    return item.categories || [];
+  }
+
+  function viewContents() {
+    if (S.setupIssue) return pageHead('콘텐츠 관리') + setupCard();
+    if (!S.channel) return pageHead('콘텐츠 관리') + emptyChannel();
+
+    var list = filteredItems();
+    var selCount = Object.keys(S.selected).length;
+    var cats = S.draft.categories || [];
+
+    var html = pageHead('콘텐츠 관리',
+      '업종별 레퍼런스 카드입니다. 순서·고정·공개 여부와 성과 지표를 관리하고, CSV 로 한 번에 올릴 수 있습니다.',
+      '<button class="btn" type="button" data-act="csv-open">CSV 일괄 업로드</button>' +
+      '<button class="btn btn--solid" type="button" data-act="item-new">+ 콘텐츠 추가</button>');
+
+    html += '<div class="toolbar">' +
+      '<input type="text" id="fq" placeholder="제목·슬러그·브랜드 검색" value="' + esc(S.filter.q) + '">' +
+      '<select id="fcat"><option value="all">모든 업종</option>' +
+        cats.map(function (c) { return '<option value="' + esc(c.label) + '"' + (S.filter.cat === c.label ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') +
+      '</select>' +
+      '<select id="ftype"><option value="all">모든 형식</option><option value="reels"' + (S.filter.type === 'reels' ? ' selected' : '') + '>릴스</option><option value="cardnews"' + (S.filter.type === 'cardnews' ? ' selected' : '') + '>카드뉴스</option></select>' +
+      '<select id="fcollab"><option value="all">협업 전체</option><option value="paid"' + (S.filter.collab === 'paid' ? ' selected' : '') + '>유료</option><option value="editorial"' + (S.filter.collab === 'editorial' ? ' selected' : '') + '>일반 취재</option><option value=""' + (S.filter.collab === '' ? ' selected' : '') + '>미지정</option></select>' +
+      '<select id="fpub"><option value="all">공개 전체</option><option value="true"' + (S.filter.pub === 'true' ? ' selected' : '') + '>공개</option><option value="false"' + (S.filter.pub === 'false' ? ' selected' : '') + '>비공개</option></select>' +
+      '<span class="grow"></span><span class="card-sub">' + list.length + '개 표시 / 전체 ' + S.items.length + '개</span>' +
+    '</div>';
+
+    if (selCount) {
+      html += '<div class="bulkbar"><b>' + selCount + '개 선택</b>' +
+        '<select id="bulkCat"><option value="">카테고리 선택</option>' + cats.map(function (c) { return '<option value="' + esc(c.label) + '">' + esc(c.label) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-cat-add">추가</button>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-cat-remove">제거</button>' +
+        '<span class="dot-sep">|</span>' +
+        '<select id="bulkType"><option value="">형식 변경 안 함</option><option value="reels">릴스</option><option value="cardnews">카드뉴스</option><option value="none">형식 없음</option></select>' +
+        '<select id="bulkCollab"><option value="">협업 변경 안 함</option><option value="paid">유료</option><option value="editorial">일반 취재</option><option value="none">미지정</option></select>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-basic">적용</button>' +
+        '<span class="dot-sep">|</span>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="1">공개</button>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-pub" data-val="0">비공개</button>' +
+        '<button class="btn btn--xs btn--danger" type="button" data-act="bulk-del">삭제</button>' +
+        '<button class="btn btn--xs" type="button" data-act="bulk-clear">선택 해제</button>' +
+      '</div>';
+    }
+
+    html += '<div class="toolbar" style="margin-bottom:8px">' +
+      '<label class="check"><input type="checkbox" data-act="select-all"' + (list.length && list.every(function (i) { return S.selected[i.id]; }) ? ' checked' : '') + '> 전체 선택</label>' +
+      '<span class="card-sub">위/아래 화살표로 순서를 바꾸고, ☆은 대표 상단 고정입니다.</span></div>';
+
+    html += '<div class="list">' + (list.length ? list.map(itemRow).join('') : '<div class="empty"><b>표시할 콘텐츠가 없습니다</b>필터를 바꾸거나 새 콘텐츠를 추가하세요.</div>') + '</div>';
+    return html;
+  }
+
+  function itemRow(it) {
+    var sel = !!S.selected[it.id];
+    var thumb = it.thumb_url
+      ? '<img src="' + esc(it.thumb_url) + '" alt="" loading="lazy">'
+      : 'NO<br>IMAGE';
+    var meta = [];
+    meta.push('<span class="chip">' + (it.type === 'reels' ? '릴스' : it.type === 'cardnews' ? '카드뉴스' : '형식 미지정') + '</span>');
+    if (it.collab === 'paid') meta.push('<span class="chip chip--paid">유료</span>');
+    if (it.collab === 'editorial') meta.push('<span class="chip">일반 취재</span>');
+    (it.categories || []).forEach(function (c) { meta.push('<span class="chip">' + esc(c) + '</span>'); });
+    meta.push('<span>조회 ' + fmt(it.views) + '</span>');
+    meta.push('<span>순서 ' + (it.sort_order || 0) + '</span>');
+    meta.push('<span class="' + (it.is_public ? 'chip chip--on' : 'chip chip--off') + '">' + (it.is_public ? '공개' : '비공개') + '</span>');
+
+    return '<article class="row-item' + (sel ? ' is-selected' : '') + '">' +
+      '<input type="checkbox" data-act="select" data-id="' + esc(it.id) + '"' + (sel ? ' checked' : '') + ' aria-label="선택">' +
+      '<div class="thumb">' + thumb + '</div>' +
+      '<div style="min-width:0">' +
+        '<p class="r-title">' + esc(it.title || '(제목 없음)') +
+          (it.pinned ? ' <span class="chip chip--paid">고정</span>' : '') +
+          (it.is_public ? '' : ' <span class="chip chip--off">비공개</span>') + '</p>' +
+        '<div class="r-meta">' + meta.join('') + '</div>' +
+      '</div>' +
+      '<div class="r-actions">' +
+        '<button class="mini-btn" type="button" data-act="item-up" data-id="' + esc(it.id) + '" title="위로">↑</button>' +
+        '<button class="mini-btn" type="button" data-act="item-down" data-id="' + esc(it.id) + '" title="아래로">↓</button>' +
+        '<button class="mini-btn" type="button" data-act="item-pin" data-id="' + esc(it.id) + '" title="대표 상단 고정">' + (it.pinned ? '★' : '☆') + '</button>' +
+        '<button class="mini-btn" type="button" data-act="item-vis" data-id="' + esc(it.id) + '" title="공개/비공개">' + (it.is_public ? '◉' : '◌') + '</button>' +
+        '<button class="btn btn--xs" type="button" data-act="item-edit" data-id="' + esc(it.id) + '">수정</button>' +
+        '<button class="btn btn--xs btn--danger" type="button" data-act="item-del" data-id="' + esc(it.id) + '">삭제</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  /* ---------- 4. 카테고리 ---------- */
+  function viewCategories() {
+    if (S.setupIssue) return pageHead('업종별 카테고리') + setupCard();
+    if (!S.channel) return pageHead('업종별 카테고리') + emptyChannel();
+    var cats = S.draft.categories || [];
+    var usage = {};
+    S.items.forEach(function (it) {
+      (it.categories || []).forEach(function (c) { usage[c] = (usage[c] || 0) + 1; });
+    });
+
+    var html = pageHead('업종별 카테고리',
+      '공개 페이지의 업종 필터와 URL(?cat=key)에 그대로 쓰입니다. 라벨을 바꾸면 콘텐츠 태그도 함께 바뀝니다.',
+      '<button class="btn btn--solid" type="button" data-act="cat-save">변경 저장</button>');
+
+    html += '<div class="card"><div class="card-head"><h2>카테고리 목록</h2><span class="card-sub">' + cats.length + '개</span></div>';
+    cats.forEach(function (c, i) {
+      html += '<div class="cat-edit">' +
+        '<input type="text" data-path="categories.' + i + '.key" value="' + esc(c.key) + '" placeholder="key (영문)">' +
+        '<input type="text" data-path="categories.' + i + '.label" value="' + esc(c.label) + '" placeholder="표시 이름">' +
+        '<div style="display:flex;gap:6px;align-items:center;justify-content:flex-end">' +
+          '<span class="card-sub">' + (usage[c.label] || 0) + '건</span>' +
+          '<button class="mini-btn" type="button" data-act="cat-del" data-val="' + i + '" title="삭제">✕</button>' +
+        '</div>' +
+      '</div>';
+    });
+    html += '<div class="divider"></div><div class="form-row">' +
+      f('새 카테고리 key', '<input type="text" id="newCatKey" placeholder="popup-food">') +
+      f('새 카테고리 이름', '<input type="text" id="newCatLabel" placeholder="팝업 F&B">') +
+      '</div><button class="btn" type="button" data-act="cat-add">+ 카테고리 추가</button>' +
+      '<p class="hint">key 는 URL 에 쓰이는 영문 식별자입니다. 비워 두면 자동 생성됩니다.</p></div>';
+
+    return html;
+  }
+
+  /* ---------- 5. 브랜드 ---------- */
+  function viewBrands() {
+    if (S.setupIssue) return pageHead('브랜드 관리') + setupCard();
+    if (!S.channel) return pageHead('브랜드 관리') + emptyChannel();
+
+    var html = pageHead('브랜드 관리',
+      '공개 페이지 BRAND PARTNERS 슬롯입니다. 로고와 유료/일반 취재 구분을 표시합니다.',
+      '<button class="btn btn--solid" type="button" data-act="brand-new">+ 브랜드 추가</button>');
+
+    html += '<div class="card">';
+    if (!S.partners.length) {
+      html += '<div class="empty"><b>등록된 브랜드가 없습니다</b>공개 페이지에는 빈 로고 슬롯 ' +
+        ((S.draft.partners && S.draft.partners.emptySlots) || 8) + '개가 표시됩니다.</div>';
+    } else {
+      html += '<div class="list">' + S.partners.map(function (p) {
+        var logo = p.logo_url ? '<img src="' + esc(p.logo_url) + '" alt="">' : '<span style="font-size:9px">LOGO</span>';
+        return '<article class="row-item">' +
+          '<span></span>' +
+          '<div class="thumb">' + logo + '</div>' +
+          '<div style="min-width:0"><p class="r-title">' + esc(p.name) + '</p>' +
+            '<div class="r-meta">' +
+              '<span class="chip ' + (p.collab === 'paid' ? 'chip--paid' : '') + '">' + (p.collab === 'paid' ? '유료 광고 협업' : p.collab === 'editorial' ? '일반 취재' : '구분 없음') + '</span>' +
+              '<span class="chip ' + (p.is_public ? 'chip--on' : 'chip--off') + '">' + (p.is_public ? '공개' : '비공개') + '</span>' +
+              '<span>순서 ' + (p.sort_order || 0) + '</span>' +
+            '</div></div>' +
+          '<div class="r-actions">' +
+            '<button class="btn btn--xs" type="button" data-act="brand-edit" data-id="' + esc(p.id) + '">수정</button>' +
+            '<button class="btn btn--xs btn--danger" type="button" data-act="brand-del" data-id="' + esc(p.id) + '">삭제</button>' +
+          '</div></article>';
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------- 6. 캠페인 사례 ---------- */
+  function viewCases() {
+    if (S.setupIssue) return pageHead('광고 캠페인 관리') + setupCard();
+    if (!S.channel) return pageHead('광고 캠페인 관리') + emptyChannel();
+    var secOn = !S.draft.sections || S.draft.sections.cases !== false;
+
+    var html = pageHead('광고 캠페인 관리',
+      '확인된 성과만 등록하세요. 사례가 1건 이상이고 섹션이 공개일 때만 공개 페이지에 나타납니다.',
+      '<button class="btn btn--solid" type="button" data-act="case-new">+ 사례 추가</button>');
+
+    html += '<div class="card"><div class="switch">' +
+      '<div><p class="sw-label">케이스 스터디 섹션 공개</p><p class="sw-desc">끄면 섹션과 상단 메뉴에서 사라지고 이후 섹션 번호가 당겨집니다.</p></div>' +
+      '<button class="toggle" type="button" data-toggle="sections.cases" data-save="1" aria-checked="' + (secOn ? 'true' : 'false') + '" aria-label="케이스 섹션 공개"></button>' +
+      '</div></div>';
+
+    html += '<div class="card">';
+    if (!S.cases.length) {
+      html += '<div class="empty"><b>등록된 사례가 없습니다</b>실제 성과가 확인된 캠페인만 추가하세요.</div>';
+    } else {
+      html += '<div class="list">' + S.cases.map(function (c) {
+        var img = c.image_url ? '<img src="' + esc(c.image_url) + '" alt="">' : '<span style="font-size:9px">CASE</span>';
+        return '<article class="row-item">' +
+          '<span></span>' +
+          '<div class="thumb">' + img + '</div>' +
+          '<div style="min-width:0"><p class="r-title">' + esc(c.brand || '(브랜드)') + ' · ' + esc(c.campaign_name || '(캠페인)') + '</p>' +
+            '<div class="r-meta"><span>조회 ' + fmt(c.views) + '</span><span>도달 ' + fmt(c.reach) + '</span>' +
+            '<span class="chip ' + (c.is_public ? 'chip--on' : 'chip--off') + '">' + (c.is_public ? '공개' : '비공개') + '</span></div></div>' +
+          '<div class="r-actions">' +
+            '<button class="btn btn--xs" type="button" data-act="case-edit" data-id="' + esc(c.id) + '">수정</button>' +
+            '<button class="btn btn--xs btn--danger" type="button" data-act="case-del" data-id="' + esc(c.id) + '">삭제</button>' +
+          '</div></article>';
+      }).join('') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------- 7. 광고 상품 ---------- */
+  function viewPlans() {
+    if (S.setupIssue) return pageHead('광고 상품 관리') + setupCard();
+    if (!S.channel) return pageHead('광고 상품 관리') + emptyChannel();
+    var s = S.draft.service || {};
+
+    var html = pageHead('광고 상품 관리',
+      '공개 페이지 ADVERTISING SERVICE 의 상품 3종과 추가 옵션입니다. 단가는 이 페이지에 표기하지 않습니다.',
+      '<button class="btn btn--solid" type="button" data-act="save-plans">저장</button>');
+
+    (s.plans || []).forEach(function (p, i) {
+      var base = 'service.plans.' + i;
+      html += '<div class="card"><div class="card-head"><h2>' + esc(p.no || String(i + 1).padStart(2, '0')) + ' · ' + esc(p.ko || '') + '</h2><span class="card-sub">' + esc(p.en || '') + '</span></div>' +
+        '<div class="form-row">' +
+          f('상품명(한글)', tf(base + '.ko', p.ko)) +
+          f('상품명(영문)', tf(base + '.en', p.en)) +
+        '</div>' +
+        f('설명', af(base + '.desc', p.desc, 2)) +
+        f('추천 문구 (한 줄)', tf(base + '.fit', p.fit)) +
+        f('추천 캠페인 예시 (줄바꿈으로 구분)', af(base + '.fitForText', (p.fitFor || []).join('\n'), 3)) +
+        f('포함 내용 (줄바꿈으로 구분)', af(base + '.bulletsText', (p.bullets || []).join('\n'), 4)) +
+        '</div>';
+    });
+
+    html += '<div class="card"><div class="card-head"><h2>추가 협업 옵션</h2></div>' +
+      f('섹션 제목', tf('service.extras.title', s.extras && s.extras.title)) +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>옵션명</th><th>설명</th><th></th></tr></thead><tbody>';
+    ((s.extras && s.extras.items) || []).forEach(function (x, i) {
+      html += '<tr><td>' + tf('service.extras.items.' + i + '.title', x.title) + '</td>' +
+        '<td>' + tf('service.extras.items.' + i + '.desc', x.desc) + '</td>' +
+        '<td><button class="mini-btn" type="button" data-act="extra-del" data-val="' + i + '">✕</button></td></tr>';
+    });
+    html += '</tbody></table></div><button class="btn btn--xs" type="button" data-act="extra-add" style="margin-top:8px">+ 옵션 추가</button></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>문구</h2></div>' +
+      f('섹션 제목', tf('service.title', s.title)) +
+      f('섹션 설명', af('service.sub', s.sub, 2)) +
+      f('단가 안내 문구', tf('service.note', s.note)) +
+      f('문의 버튼 라벨', tf('service.ctaLabel', s.ctaLabel)) + '</div>';
+
+    html += '<div class="btn-row" style="justify-content:flex-end;margin-bottom:40px">' +
+      '<button class="btn btn--solid" type="button" data-act="save-plans">저장</button></div>';
+    return html;
+  }
+
+  /* ---------- 8. 미디어킷 설정 ---------- */
+  function viewSettings() {
+    if (S.setupIssue) return pageHead('미디어킷 설정') + setupCard();
+    if (!S.channel) return pageHead('미디어킷 설정') + emptyChannel();
+    var d = S.draft;
+    var h = d.hero || {};
+    var k = d.contact || {};
+
+    var html = pageHead('미디어킷 설정',
+      '섹션 공개 여부와 첫 화면 문구, 문의 정보를 관리합니다.',
+      '<button class="btn" type="button" data-act="preview">미리보기</button>' +
+      '<button class="btn btn--solid" type="button" data-act="settings-save">저장</button>');
+
+    html += '<div class="card"><div class="card-head"><h2>섹션 공개</h2><span class="card-sub">끈 섹션은 공개 페이지와 상단 메뉴에서 숨겨집니다.</span></div>' +
+      '<div class="grid-toggles">' + SECTION_KEYS.map(function (s) {
+        var on = !d.sections || d.sections[s.key] !== false;
+        return '<div class="switch"><div><p class="sw-label">' + esc(s.label) + '</p></div>' +
+          '<button class="toggle" type="button" data-toggle="sections.' + s.key + '" aria-checked="' + on + '" aria-label="' + esc(s.label) + ' 공개"></button></div>';
+      }).join('') + '</div>' +
+      '<p class="hint">HERO(첫 화면)는 항상 표시됩니다. 섹션 번호는 공개된 섹션만 세어 자동으로 매겨집니다.</p></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>HERO 첫 화면</h2></div>' +
+      '<div class="form-row form-row--3">' +
+        f('위 문구', tf('hero.kicker', h.kicker)) +
+        f('큰 숫자 (만 단위)', nf('hero.total.value', h.total && h.total.value)) +
+        f('숫자 뒤 단위', tf('hero.total.suffix', h.total && h.total.suffix)) +
+      '</div>' +
+      '<div class="form-row">' +
+        f('"만" 표기', tf('hero.total.wan', h.total && h.total.wan)) +
+        '<div style="padding-top:22px">' + cb('hero.total.approx', !!(h.total && h.total.approx), '숫자 앞에 "약" 붙이기') + '</div>' +
+      '</div>' +
+      f('서브카피', tf('hero.subcopy', h.subcopy)) +
+      f('채널 소개', af('hero.intro', h.intro, 3)) +
+      f('보조 지표 칩 (줄바꿈으로 구분)', af('hero.chipsText', (h.chips || []).join('\n'), 4)) +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>문의 영역</h2></div>' +
+      f('헤드라인', tf('contact.headline', k.headline)) +
+      f('설명', af('contact.body', k.body, 2)) +
+      '<div class="table-wrap"><table class="table"><thead><tr><th>항목</th><th>값</th><th>링크</th><th></th></tr></thead><tbody>';
+    (k.info || []).forEach(function (r, i) {
+      html += '<tr><td>' + tf('contact.info.' + i + '.label', r.label) + '</td>' +
+        '<td>' + tf('contact.info.' + i + '.value', r.value) + '</td>' +
+        '<td>' + tf('contact.info.' + i + '.href', r.href) + '</td>' +
+        '<td><button class="mini-btn" type="button" data-act="info-del" data-val="' + i + '">✕</button></td></tr>';
+    });
+    html += '</tbody></table></div><button class="btn btn--xs" type="button" data-act="info-add" style="margin-top:8px">+ 항목 추가</button>' +
+      f('푸터 문구', tf('contact.footerNote', k.footerNote)) +
+      '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>최종 공개 반영</h2></div>' +
+      '<p class="card-sub">설정을 저장한 뒤 공개 페이지를 캐시 없이 새로 엽니다. 저장된 내용은 그 자체로 이미 공개 페이지에 반영됩니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn btn--solid" type="button" data-act="settings-save">저장</button>' +
+        '<button class="btn btn--accent" type="button" data-act="publish">최종 공개 반영</button>' +
+      '</div></div>';
+    return html;
+  }
+
+  /* ---------- 9. 인스타그램 ---------- */
+  function viewInstagram() {
+    var ig = (S.integration && S.integration.instagram) || {};
+    var connected = !!ig.token;
+    var html = pageHead('인스타그램 연동',
+      'Meta 공식 Instagram Graph API 연동 준비 화면입니다.',
+      '<button class="btn btn--solid" type="button" data-act="ig-save">설정 저장</button>');
+
+    html += '<div class="card"><div class="card-head"><h2>연동 상태</h2>' +
+      (connected ? '<span class="pill pill--warn">설정 저장됨 · 미연동</span>' : '<span class="pill pill--muted">연동 준비 필요</span>') + '</div>' +
+      '<p class="card-sub">현재 실제 API 호출은 하지 않습니다. 저장한 값은 DB(관리자 전용 테이블)에만 보관되며, 자동 수집 없이 성과를 반영하려면 아래 CSV 일괄 업로드를 쓰세요.</p>' +
+      '<div class="alert alert--info" style="margin-top:12px">연동 준비 필요 — 아래 <b>CSV 일괄 업로드</b>로 Meta Business Suite 내보내기 파일을 올리면 콘텐츠 성과가 즉시 반영됩니다.</div>' +
+      '<div class="btn-row"><button class="btn" type="button" data-act="csv-open">CSV 일괄 업로드</button>' +
+      '<button class="btn btn--xs" type="button" data-act="csv-download">표준 CSV 양식 내려받기</button></div></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>연동 절차 (Meta 공식)</h2></div><ol class="setup-steps" style="padding-left:18px">' +
+      '<li>Instagram 계정을 <b>프로페셔널 계정</b>으로 전환하고 Facebook 페이지와 연결합니다.</li>' +
+      '<li><a class="link" href="https://developers.facebook.com/" target="_blank" rel="noopener">Meta for Developers</a> 에서 앱을 만들고 <b>Instagram Graph API</b> 제품을 추가합니다.</li>' +
+      '<li><b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>pages_show_list</b> 권한으로 액세스 토큰을 발급합니다.</li>' +
+      '<li>비즈니스 계정 ID(<code>instagram_business_account.id</code>)를 확인합니다.</li>' +
+      '<li>토큰은 만료(약 60일)가 있으므로 장기 토큰으로 교환해 주기적으로 갱신합니다.</li>' +
+      '<li>서버리스 함수(예: Supabase Edge Function)에서 Graph API 를 호출해 <code>portfolio_items</code> 성과를 갱신하는 구조를 권장합니다.</li>' +
+      '</ol>' +
+      '<p class="hint">보안: 액세스 토큰은 절대 공개 페이지 코드나 data.js 에 넣지 마세요. 이 화면의 값은 관리자만 읽을 수 있는 테이블에 저장됩니다.</p></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>계정·토큰 설정</h2></div>' +
+      '<div class="form-row">' +
+        f('Instagram 핸들', '<input type="text" id="igHandle" value="' + esc(ig.handle || '@luck__manager') + '" placeholder="@luck__manager">') +
+        f('비즈니스 계정 ID', '<input type="text" id="igUserId" value="' + esc(ig.user_id || '') + '" placeholder="17841400000000000">') +
+      '</div>' +
+      f('장기 액세스 토큰', '<input type="password" id="igToken" value="' + esc(ig.token || '') + '" placeholder="EAAG...">', '관리자만 읽을 수 있는 테이블에 저장됩니다.') +
+      f('메모', '<textarea id="igNote" rows="2">' + esc(ig.note || '') + '</textarea>') +
+      (ig.updated_at ? '<p class="hint">마지막 저장 ' + esc(new Date(ig.updated_at).toLocaleString('ko-KR')) + '</p>' : '') +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn btn--solid" type="button" data-act="ig-save">설정 저장</button></div>' +
+      '</div>';
+    return html;
+  }
+
+  /* ---------- 10. 백업 ---------- */
+  function viewBackup() {
+    var email = S.session && S.session.user ? S.session.user.email : '—';
+    var html = pageHead('데이터 백업·설정',
+      '전체 데이터를 JSON 으로 보관하고, 다른 기기에서 그대로 복원할 수 있습니다.', '');
+
+    html += '<div class="split">' +
+      '<div class="card"><div class="card-head"><h2>내보내기</h2></div>' +
+        '<p class="card-sub">채널 설정·콘텐츠·브랜드·사례·연동 설정을 JSON 한 파일로 저장합니다.</p>' +
+        '<div class="btn-row" style="margin-top:12px">' +
+          '<button class="btn btn--solid" type="button" data-act="export-json">JSON 내보내기</button>' +
+          '<button class="btn" type="button" data-act="export-csv">콘텐츠 CSV 내보내기</button>' +
+        '</div>' +
+        '<p class="hint">콘텐츠 CSV 는 엑셀에서 열어 수정한 뒤 다시 업로드할 수 있습니다.</p></div>' +
+      '<div class="card"><div class="card-head"><h2>가져오기</h2></div>' +
+        '<p class="card-sub">내보낸 JSON 을 올리면 slug/이름 기준으로 기존 항목을 갱신하고 새 항목을 추가합니다.</p>' +
+        '<div class="btn-row" style="margin-top:12px">' +
+          '<label class="btn" style="cursor:pointer">JSON 가져오기<input type="file" id="importFile" accept="application/json,.json" hidden></label>' +
+        '</div>' +
+        '<p class="hint">가져오기 전에 현재 상태를 먼저 내보내 두시길 권합니다.</p></div>' +
+    '</div>';
+
+    html += '<div class="card"><div class="card-head"><h2>계정</h2></div>' +
+      '<p style="font-size:13px">로그인 계정 <b>' + esc(email) + '</b></p>' +
+      '<p class="hint">저장 권한은 Supabase Auth 로그인 사용자 중 bbbxks@naver.com(또는 admin_users 등록자)에게만 있습니다.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn" type="button" data-act="forgot-open">비밀번호 재설정 메일 받기</button>' +
+        '<button class="btn btn--danger" type="button" data-act="logout">로그아웃</button>' +
+      '</div></div>';
+
+    html += '<div class="card"><div class="card-head"><h2>연결 정보</h2></div>' +
+      '<table class="table"><tbody>' +
+        '<tr><th>Supabase URL</th><td><code>' + esc(B.config.url) + '</code></td></tr>' +
+        '<tr><th>프로젝트</th><td>blcujzgszfylhdeuwkqf · 채널 <code>' + esc(CH) + '</code></td></tr>' +
+        '<tr><th>스토리지 버킷</th><td><code>' + esc(B.config.bucket) + '</code> (public read / admin write)</td></tr>' +
+        '<tr><th>스키마 파일</th><td><code>supabase/schema.sql</code> · 시드 <code>supabase/seed.sql</code></td></tr>' +
+      '</tbody></table></div>';
+    return html;
+  }
+
+  /* ============================================================
+     모달: 콘텐츠 편집
+     ============================================================ */
+  function blankItem() {
+    var maxOrder = S.items.reduce(function (m, i) { return Math.max(m, i.sort_order || 0); }, 0);
+    return {
+      slug: '', title: '', brand: '', type: '', categories: [], collab: null,
+      pinned: false, sort_order: maxOrder + 10, is_public: true,
+      thumb_url: '', post_url: '', published_at: '', metrics_updated_at: today(),
+      views: null, reach: null, likes: null, comments: null, saves: null, shares: null,
+      non_follower_ratio: null, campaign_goal: '', production_note: '', visible_metrics: {}
+    };
+  }
+
+  function openItemModal(item, isNew) {
+    var it = item || blankItem();
+    var cats = (S.draft && S.draft.categories) || [];
+    var vm = it.visible_metrics || {};
+
+    var body = '<form id="itemForm">' +
+      '<div class="form-row">' +
+        f('제목 *', '<input type="text" id="i_title" required value="' + esc(it.title) + '">') +
+        f('공유 슬러그 *', '<input type="text" id="i_slug" required value="' + esc(it.slug) + '" placeholder="spao-naruto">', '공개 주소 ?item=슬러그 에 쓰입니다. 영문·숫자·- 권장.') +
+      '</div>' +
+      '<div class="form-row form-row--3">' +
+        f('브랜드', '<input type="text" id="brand" value="' + esc(it.brand || '') + '">') +
+        f('형식', '<select id="i_type"><option value="">미지정</option>' +
+          '<option value="reels"' + (it.type === 'reels' ? ' selected' : '') + '>릴스</option>' +
+          '<option value="cardnews"' + (it.type === 'cardnews' ? ' selected' : '') + '>카드뉴스</option></select>') +
+        f('협업 구분', '<select id="i_collab"><option value="">미지정</option>' +
+          '<option value="paid"' + (it.collab === 'paid' ? ' selected' : '') + '>유료 광고 협업</option>' +
+          '<option value="editorial"' + (it.collab === 'editorial' ? ' selected' : '') + '>일반 취재</option></select>') +
+      '</div>' +
+      '<div class="f"><span class="f-label">업종 카테고리 (복수 선택)</span><div class="tag-list" style="gap:8px">' +
+        (cats.length ? cats.map(function (c) {
+          var on = (it.categories || []).indexOf(c.label) !== -1;
+          return '<label class="check"><input type="checkbox" data-cat="' + esc(c.label) + '"' + (on ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+        }).join('') : '<span class="hint">카테고리를 먼저 추가하세요.</span>') +
+      '</div></div>' +
+      '<div class="form-row form-row--3">' +
+        f('순서', '<input type="number" id="i_order" value="' + (it.sort_order || 0) + '">') +
+        f('발행일', '<input type="date" id="pub" value="' + esc(it.published_at || '') + '">') +
+        f('성과 집계 기준일', '<input type="date" id="mua" value="' + esc(it.metrics_updated_at || '') + '">') +
+      '</div>' +
+      '<div class="form-row">' +
+        '<div style="padding-top:20px"><label class="check"><input type="checkbox" id="pinned"' + (it.pinned ? ' checked' : '') + '> 대표 상단 고정</label></div>' +
+        '<div style="padding-top:20px"><label class="check"><input type="checkbox" id="public"' + (it.is_public ? ' checked' : '') + '> 공개</label></div>' +
+      '</div>' +
+      '<div class="form-row">' +
+        f('게시물 링크', '<input type="text" id="url" value="' + esc(it.post_url || '') + '" placeholder="https://www.instagram.com/p/...">') +
+        f('썸네일 이미지', '<div style="display:flex;gap:6px"><input type="text" id="i_thumb" value="' + esc(it.thumb_url) + '" placeholder="업로드 또는 URL">' +
+          '<label class="btn btn--xs" style="cursor:pointer;flex:none">업로드<input type="file" accept="image/*" data-upload="item-thumb" hidden></label></div>') +
+      '</div>' +
+      '<div id="thumbPreview" style="margin:-4px 0 10px">' + (it.thumb_url ? '<img src="' + esc(it.thumb_url) + '" alt="" style="width:120px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : '') + '</div>' +
+
+      '<div class="divider"></div><p style="font-size:12.5px;font-weight:600;margin-bottom:10px">성과 지표</p>' +
+      '<div class="form-row form-row--3">' +
+        f('조회수', '<input type="number" id="i_views" value="' + (it.views == null ? '' : it.views) + '">') +
+        f('도달 계정', '<input type="number" id="i_reach" value="' + (it.reach == null ? '' : it.reach) + '">') +
+        f('좋아요', '<input type="number" id="i_likes" value="' + (it.likes == null ? '' : it.likes) + '">') +
+      '</div>' +
+      '<div class="form-row form-row--3">' +
+        f('댓글', '<input type="number" id="i_comments" value="' + (it.comments == null ? '' : it.comments) + '">') +
+        f('저장', '<input type="number" id="i_saves" value="' + (it.saves == null ? '' : it.saves) + '">') +
+        f('공유', '<input type="number" id="i_shares" value="' + (it.shares == null ? '' : it.shares) + '">') +
+      '</div>' +
+      '<div class="form-row">' +
+        f('비팔로워 조회 비중 (%)', '<input type="number" step="0.1" id="i_nonf" value="' + (it.non_follower_ratio == null ? '' : it.non_follower_ratio) + '">') +
+        '<div></div>' +
+      '</div>' +
+      '<div class="f"><span class="f-label">지표별 공개 여부 (상세 모달)</span><div class="tag-list" style="gap:10px">' +
+        METRIC_DEFS.map(function (m) {
+          var on = vm[m.key] !== false;
+          return '<label class="check"><input type="checkbox" data-metric="' + m.key + '"' + (on ? ' checked' : '') + '> ' + m.label + '</label>';
+        }).join('') + '</div></div>' +
+
+      '<div class="divider"></div>' +
+      f('캠페인 목적', '<textarea id="goal" rows="2">' + esc(it.campaign_goal || '') + '</textarea>') +
+      f('제작 및 진행 내용', '<textarea id="note" rows="2">' + esc(it.production_note || '') + '</textarea>') +
+      '</form>';
+
+    openModal(isNew ? '콘텐츠 추가' : '콘텐츠 수정', body, '<button class="btn" type="button" data-close>취소</button>' +
+      '<button class="btn btn--solid" type="button" data-act="item-submit" data-id="' + esc(it.id || '') + '">저장</button>', { wide: true });
+
+    // 임시 값 저장용
+    S._editing = { id: it.id || null, isNew: !!isNew, data: clone(it) };
+  }
+
+  function readItemForm() {
+    var categories = $$('[data-cat]').filter(function (x) { return x.checked; }).map(function (x) { return x.getAttribute('data-cat'); });
+    var vm = {};
+    $$('[data-metric]').forEach(function (x) { vm[x.getAttribute('data-metric')] = x.checked; });
+    function num(id) { var v = $('#' + id).value; return v === '' ? null : Number(v); }
+    return {
+      slug: $('#i_slug').value.trim(),
+      title: $('#i_title').value.trim(),
+      brand: $('#brand').value.trim() || null,
+      type: $('#i_type').value || null,
+      categories: categories,
+      collab: $('#i_collab').value || null,
+      pinned: $('#pinned').checked,
+      sort_order: Number($('#i_order').value) || 0,
+      is_public: $('#public').checked,
+      thumb_url: $('#i_thumb').value.trim() || null,
+      post_url: $('#url').value.trim() || null,
+      published_at: $('#pub').value || null,
+      metrics_updated_at: $('#mua').value || null,
+      views: num('i_views'), reach: num('i_reach'), likes: num('i_likes'),
+      comments: num('i_comments'), saves: num('i_saves'), shares: num('i_shares'),
+      non_follower_ratio: num('i_nonf'),
+      campaign_goal: $('#goal').value.trim() || null,
+      production_note: $('#note').value.trim() || null,
+      visible_metrics: vm
+    };
+  }
+
+  async function submitItem(id) {
+    var row;
+    try { row = readItemForm(); } catch (e) { return; }
+    if (!row.title) { toast('제목을 입력하세요.', 'error'); return; }
+    if (!row.slug) { toast('슬러그를 입력하세요.', 'error'); return; }
+    if (!/^[a-zA-Z0-9_-]+$/.test(row.slug)) { toast('슬러그는 영문·숫자·-·_ 만 쓸 수 있습니다.', 'error'); return; }
+    var dup = S.items.some(function (i) { return i.slug === row.slug && i.id !== id; });
+    if (dup) { toast('이미 사용 중인 슬러그입니다.', 'error'); return; }
+
+    if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return; }
+    row.channel_slug = CH;
+    try {
+      if (id) {
+        await B.api.updateRow('portfolio_items', id, row);
+        toast('콘텐츠를 수정했습니다.', 'ok');
+      } else {
+        await B.api.insertRows('portfolio_items', [row]);
+        toast('콘텐츠를 추가했습니다.', 'ok');
+        if (!(S.draft.admin_settings && S.draft.admin_settings.items_initialized)) {
+          S.draft.admin_settings.items_initialized = true;
+          await B.api.saveChannel({ admin_settings: S.draft.admin_settings });
+        }
+      }
+      closeModal();
+      await loadData({ silent: true });
+      renderView();
+      renderTopState();
+    } catch (e) {
+      toast(errText(e), 'error');
+    }
+  }
+
+  /* ---------- 콘텐츠 조작 ---------- */
+  async function togglePinned(id) {
+    var it = S.items.find(function (i) { return i.id === id; });
+    if (!it) return;
+    try {
+      await B.api.updateRow('portfolio_items', id, { pinned: !it.pinned });
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+  async function toggleVisible(id) {
+    var it = S.items.find(function (i) { return i.id === id; });
+    if (!it) return;
+    try {
+      await B.api.updateRow('portfolio_items', id, { is_public: !it.is_public });
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+  async function moveItem(id, dir) {
+    var list = sortedItems();
+    var i = list.findIndex(function (x) { return x.id === id; });
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    try {
+      /* 순서 값이 겹쳐 있으면 10 간격으로 정리한 뒤 교환 */
+      var dup = list.some(function (x, k) { return k && (x.sort_order || 0) === (list[k - 1].sort_order || 0); });
+      if (dup) {
+        for (var k = 0; k < list.length; k++) {
+          if ((list[k].sort_order || 0) !== k * 10) {
+            await B.api.updateRow('portfolio_items', list[k].id, { sort_order: k * 10 });
+          }
+        }
+        await loadData({ silent: true });
+        list = sortedItems();
+        i = list.findIndex(function (x) { return x.id === id; });
+        j = i + dir;
+        if (j < 0 || j >= list.length) return;
+      }
+      var a = list[i], b = list[j];
+      var ao = a.sort_order || 0, bo = b.sort_order || 0;
+      await B.api.updateRow('portfolio_items', a.id, { sort_order: bo });
+      await B.api.updateRow('portfolio_items', b.id, { sort_order: ao });
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+  async function deleteItems(ids) {
+    if (!ids.length) return;
+    var ok = await confirmBox('<b>' + ids.length + '개 콘텐츠</b>를 삭제합니다. 되돌릴 수 없습니다.', '삭제');
+    if (!ok) return;
+    try {
+      await B.api.deleteRows('portfolio_items', ids);
+      S.selected = {};
+      toast('삭제했습니다.', 'ok');
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+  async function bulkPatch(patchFn) {
+    var ids = Object.keys(S.selected);
+    if (!ids.length) return;
+    try {
+      for (var i = 0; i < ids.length; i++) {
+        var it = S.items.find(function (x) { return x.id === ids[i]; });
+        if (!it) continue;
+        var patch = patchFn(it);
+        if (patch) await B.api.updateRow('portfolio_items', it.id, patch);
+      }
+      toast(ids.length + '개 항목을 수정했습니다.', 'ok');
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+
+  /* ============================================================
+     CSV
+     ============================================================ */
+  var CSV_HEADERS = ['slug', 'title', 'brand', 'type', 'categories', 'collab', 'pinned', 'sort_order', 'is_public', 'thumb_url', 'post_url', 'published_at', 'metrics_updated_at', 'views', 'reach', 'likes', 'comments', 'saves', 'shares', 'non_follower_ratio', 'campaign_goal', 'production_note'];
+
+  var ALIASES = {
+    slug: ['slug', 'shortcode', 'code', '슬러그'],
+    title: ['title', 'caption', 'description', 'post', '제목', '콘텐츠 제목', '게시물', '캡션', '내용'],
+    brand: ['brand', '브랜드'],
+    type: ['type', 'format', 'media type', '형식', '콘텐츠 유형', '유형'],
+    categories: ['categories', 'category', '업종', '카테고리'],
+    collab: ['collab', 'collaboration', '협업', '광고', '광고 여부', '유료 여부'],
+    views: ['views', 'plays', 'video plays', 'impressions', '조회수', '조회', '재생수', '재생'],
+    reach: ['reach', '도달', '도달 계정', '도달수'],
+    likes: ['likes', '좋아요', '좋아요수'],
+    comments: ['comments', '댓글', '댓글수'],
+    saves: ['saves', 'saved', '저장', '저장수'],
+    shares: ['shares', '공유', '공유수'],
+    post_url: ['post_url', 'permalink', 'url', 'link', 'post url', '게시물 링크', '링크', '주소'],
+    published_at: ['published_at', 'publish time', 'publish_time', '게시 시각', '게시 시간', '게시일', '발행일', 'date', '날짜', '작성일'],
+    non_follower_ratio: ['non_follower_ratio', 'non-follower', '비팔로워 비율', '비팔로워']
+  };
+
+  function parseCSV(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    var rows = [], row = [], cur = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (inQ) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = false;
+        } else cur += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c !== '\r') cur += c;
+    }
+    if (cur.length || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); });
+  }
+
+  function normHeader(h) {
+    return String(h || '').toLowerCase().replace(/[\s_\-\/()]/g, '').replace(/[()]/g, '');
+  }
+  function mapHeaders(headers) {
+    var norm = headers.map(normHeader);
+    var map = {};
+    Object.keys(ALIASES).forEach(function (field) {
+      var names = ALIASES[field].map(normHeader);
+      for (var i = 0; i < names.length; i++) {
+        var idx = norm.indexOf(names[i]);
+        if (idx !== -1) { map[field] = idx; return; }
+      }
+    });
+    return map;
+  }
+  function parseCount(v) {
+    if (v === null || v === undefined) return null;
+    var s = String(v).trim();
+    if (!s) return null;
+    if (/^[\d,.\s]+$/.test(s)) {
+      var n = Number(s.replace(/[, \s]/g, ''));
+      return isFinite(n) ? n : null;
+    }
+    var m = s.replace(/,/g, '').match(/([\d.]+)\s*(k|천|만|m|백만|mil|million)?/i);
+    if (!m) return null;
+    var num = Number(m[1]);
+    if (!isFinite(num)) return null;
+    var unit = (m[2] || '').toLowerCase();
+    if (unit === 'k' || unit === '천') num *= 1000;
+    else if (unit === '만') num *= 10000;
+    else if (unit === 'm' || unit === '백만' || unit === 'mil' || unit === 'million') num *= 1000000;
+    return Math.round(num);
+  }
+  function parseDate(v) {
+    if (!v) return null;
+    var s = String(v).trim();
+    if (!s) return null;
+    var m = s.match(/(\d{4})[-.\/년]\s*(\d{1,2})[-.\/월]\s*(\d{1,2})/);
+    if (m) {
+      return m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
+    }
+    var d = new Date(s);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    return null;
+  }
+  function slugFromUrl(url) {
+    if (!url) return '';
+    var m = String(url).match(/\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
+    return m ? m[1] : '';
+  }
+  function slugify(s) {
+    var base = String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (base) return base.slice(0, 48);
+    return 'item-' + Date.now().toString(36).slice(-5);
+  }
+  function cleanTitle(s) {
+    return String(s || '')
+      .replace(/^["'\s]+|["'\s]+$/g, '')
+      .split('\n')[0]
+      .replace(/#[^\s#]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 70);
+  }
+
+  function rowsToItems(rows, headers) {
+    var map = mapHeaders(headers);
+    var out = [];
+    rows.forEach(function (r, idx) {
+      function cell(field) {
+        var i = map[field];
+        return i === undefined ? '' : String(r[i] == null ? '' : r[i]).trim();
+      }
+      var caption = cell('title');
+      var title = cleanTitle(caption);
+      var url = cell('post_url');
+      var slug = cell('slug') || slugFromUrl(url);
+      if (!slug && !title) return;
+      if (!slug) slug = slugify(title);
+      if (!title) title = slug;
+
+      var type = cell('type').toLowerCase();
+      if (/reel|릴스/.test(type)) type = 'reels';
+      else if (/card|카드/.test(type)) type = 'cardnews';
+      else type = '';
+
+      var collab = cell('collab').toLowerCase();
+      if (/paid|유료|광고/.test(collab)) collab = 'paid';
+      else if (/editorial|press|취재|일반/.test(collab)) collab = 'editorial';
+      else collab = '';
+
+      var cats = cell('categories').split(/[;,|]/).map(function (x) { return x.trim(); }).filter(Boolean);
+
+      out.push({
+        slug: slug,
+        title: title,
+        brand: cell('brand') || null,
+        type: type || null,
+        categories: cats,
+        collab: collab || null,
+        pinned: /^(true|1|y|yes|고정)$/i.test(cell('pinned')),
+        sort_order: parseCount(cell('sort_order')) || (idx + 1) * 10,
+        is_public: !/^(false|0|n|no|비공개)$/i.test(cell('is_public')),
+        thumb_url: cell('thumb_url') || null,
+        post_url: url || null,
+        published_at: parseDate(cell('published_at')),
+        metrics_updated_at: parseDate(cell('metrics_updated_at')) || today(),
+        views: parseCount(cell('views')),
+        reach: parseCount(cell('reach')),
+        likes: parseCount(cell('likes')),
+        comments: parseCount(cell('comments')),
+        saves: parseCount(cell('saves')),
+        shares: parseCount(cell('shares')),
+        non_follower_ratio: parseCount(cell('non_follower_ratio')),
+        campaign_goal: cell('campaign_goal') || null,
+        production_note: cell('production_note') || null,
+        visible_metrics: {}
+      });
+    });
+    return out;
+  }
+
+  function openCsvModal() {
+    var body = '<div class="alert alert--info">Meta Business Suite → 콘텐츠 → <b>내보내기(CSV)</b> 파일을 그대로 올리거나, 표준 양식을 내려받아 채우세요. 인식되는 열: 게시물/캡션, Permalink, 게시 시간, 조회, 도달, 좋아요, 댓글, 저장, 공유.</div>' +
+      '<div class="form-row">' +
+        '<label class="f"><span class="f-label">CSV 파일 선택</span><input type="file" id="csvFile" accept=".csv,text/csv"></label>' +
+        '<label class="f"><span class="f-label">또는 붙여넣기</span><textarea id="csvPaste" rows="4" placeholder="헤더 포함 CSV 를 붙여넣으세요"></textarea></label>' +
+      '</div>' +
+      '<div id="csvPreview"></div>';
+    openModal('CSV 일괄 업로드', body,
+      '<button class="btn" type="button" data-act="csv-download">표준 양식 받기</button>' +
+      '<button class="btn" type="button" data-act="csv-parse">미리보기</button>' +
+      '<button class="btn btn--solid" type="button" data-act="csv-apply" disabled>등록</button>', { wide: true });
+    S.csv = null;
+  }
+
+  function csvPreviewHTML(parsed) {
+    if (!parsed.length) return '<p class="alert alert--warn">등록할 행을 찾지 못했습니다. 첫 줄이 헤더인지, 제목/캡션 열이 있는지 확인하세요.</p>';
+    var existing = {};
+    S.items.forEach(function (i) { existing[i.slug] = true; });
+    var dupCount = parsed.filter(function (p) { return existing[p.slug]; }).length;
+    return '<div class="divider"></div>' +
+      '<div class="toolbar"><b style="font-size:12.5px">' + parsed.length + '개 행 인식</b>' +
+      (dupCount ? '<span class="chip chip--off">이미 있는 슬러그 ' + dupCount + '개는 건너뜁니다</span>' : '') +
+      '<span class="grow"></span>' +
+      '<select id="csvCat"><option value="">업종 카테고리 (선택 안 함)</option>' +
+        (S.draft.categories || []).map(function (c) { return '<option value="' + esc(c.label) + '">' + esc(c.label) + '</option>'; }).join('') +
+      '</select></div>' +
+      '<div class="table-wrap" style="max-height:320px;overflow:auto"><table class="table"><thead><tr>' +
+      '<th>#</th><th>제목</th><th>슬러그</th><th>형식</th><th>발행일</th><th>조회</th><th>도달</th><th>좋아요</th><th>저장</th><th>공유</th></tr></thead><tbody>' +
+      parsed.slice(0, 100).map(function (p, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(p.title) + '</td><td><code>' + esc(p.slug) + '</code></td>' +
+          '<td>' + esc(p.type || '-') + '</td><td>' + esc(p.published_at || '-') + '</td>' +
+          '<td>' + fmt(p.views) + '</td><td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td>' +
+          '<td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      (parsed.length > 100 ? '<p class="hint">미리보기는 100행까지 표시합니다.</p>' : '');
+  }
+
+  async function csvParseFromModal() {
+    var text = '';
+    var file = $('#csvFile');
+    if (file && file.files && file.files[0]) {
+      text = await file.files[0].text();
+    } else {
+      text = $('#csvPaste').value;
+    }
+    if (!text.trim()) { toast('CSV 를 선택하거나 붙여넣으세요.', 'error'); return; }
+    var rows = parseCSV(text);
+    if (rows.length < 2) { toast('헤더와 데이터 행이 필요합니다.', 'error'); return; }
+    var parsed = rowsToItems(rows.slice(1), rows[0]);
+    S.csv = parsed;
+    $('#csvPreview').innerHTML = csvPreviewHTML(parsed);
+    var btn = $('[data-act="csv-apply"]');
+    if (btn) btn.disabled = !parsed.length;
+  }
+
+  async function csvApply() {
+    if (!S.csv || !S.csv.length) { toast('먼저 미리보기를 실행하세요.', 'error'); return; }
+    var catSel = $('#csvCat');
+    var addCat = catSel ? catSel.value : '';
+    var existing = {};
+    S.items.forEach(function (i) { existing[i.slug] = true; });
+    var rows = S.csv.filter(function (p) { return !existing[p.slug]; }).map(function (p) {
+      var r = clone(p);
+      if (addCat && r.categories.indexOf(addCat) === -1) r.categories.push(addCat);
+      r.channel_slug = CH;
+      return r;
+    });
+    if (!rows.length) { toast('새로 추가할 행이 없습니다.', 'error'); return; }
+    try {
+      await B.api.insertRows('portfolio_items', rows);
+      if (!(S.draft.admin_settings && S.draft.admin_settings.items_initialized)) {
+        S.draft.admin_settings.items_initialized = true;
+        await B.api.saveChannel({ admin_settings: S.draft.admin_settings });
+      }
+      closeModal();
+      toast(rows.length + '개 콘텐츠를 등록했습니다.', 'ok');
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+
+  function downloadCsvTemplate() {
+    var sample = [
+      'spao-naruto', '스파오 × 나루토', '스파오', 'reels', '패션·라이프스타일;캐릭터·IP', 'paid', 'false', '10',
+      'true', '', 'https://www.instagram.com/p/XXXXXXX/', '2026-11-07', '2026-12-07', '125000', '98000', '3100', '120', '540', '260', '62.5',
+      '신제품 컬래버 팝업 사전 홍보', '현장 방문 촬영·편집'
+    ];
+    var csv = CSV_HEADERS.join(',') + '\n' + sample.map(function (v) {
+      return /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
+    }).join(',') + '\n';
+    download('mediakit-content-template.csv', '\uFEFF' + csv, 'text/csv');
+  }
+
+  /* ============================================================
+     브랜드 / 사례 / 카테고리
+     ============================================================ */
+  function openBrandModal(p) {
+    var isNew = !p;
+    p = p || { name: '', logo_url: '', collab: '', sort_order: (S.partners.length + 1) * 10, is_public: true };
+    var body = '<form id="brandForm">' +
+      f('브랜드명 *', '<input type="text" id="b_name" required value="' + esc(p.name) + '">') +
+      '<div class="form-row">' +
+        f('협업 구분', '<select id="b_collab"><option value="">구분 없음</option>' +
+          '<option value="paid"' + (p.collab === 'paid' ? ' selected' : '') + '>유료 광고 협업</option>' +
+          '<option value="editorial"' + (p.collab === 'editorial' ? ' selected' : '') + '>일반 취재</option></select>') +
+        f('순서', '<input type="number" id="b_order" value="' + (p.sort_order || 0) + '">') +
+      '</div>' +
+      f('로고 이미지', '<div style="display:flex;gap:6px"><input type="text" id="b_logo" value="' + esc(p.logo_url || '') + '" placeholder="업로드 또는 URL">' +
+        '<label class="btn btn--xs" style="cursor:pointer;flex:none">업로드<input type="file" accept="image/*" data-upload="brand-logo" hidden></label></div>') +
+      '<div id="thumbPreview" style="margin:-4px 0 10px">' + (p.logo_url ? '<img src="' + esc(p.logo_url) + '" alt="" style="height:48px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px">' : '') + '</div>' +
+      '<div style="padding-top:4px"><label class="check"><input type="checkbox" id="bp"' + (p.is_public ? ' checked' : '') + '> 공개</label></div>' +
+      '</form>';
+    openModal(isNew ? '브랜드 추가' : '브랜드 수정', body,
+      '<button class="btn" type="button" data-close>취소</button>' +
+      '<button class="btn btn--solid" type="button" data-act="brand-submit" data-id="' + esc(p.id || '') + '">저장</button>');
+  }
+  async function submitBrand(id) {
+    var row = {
+      channel_slug: CH,
+      name: $('#b_name').value.trim(),
+      collab: $('#b_collab').value || null,
+      sort_order: Number($('#b_order').value) || 0,
+      logo_url: $('#b_logo').value.trim() || null,
+      is_public: $('#bp').checked
+    };
+    if (!row.name) { toast('브랜드명을 입력하세요.', 'error'); return; }
+    try {
+      if (id) await B.api.updateRow('brand_partners', id, row);
+      else await B.api.insertRows('brand_partners', [row]);
+      closeModal(); toast('저장했습니다.', 'ok');
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+
+  function openCaseModal(c) {
+    var isNew = !c;
+    c = c || { brand: '', campaign_name: '', image_url: '', goal: '', approach: '', views: null, reach: null, saves: null, shares: null, saves_shares: '', highlights: '', metrics_updated_at: today(), post_url: '', sort_order: (S.cases.length + 1) * 10, is_public: true };
+    var body = '<form id="caseForm">' +
+      '<div class="form-row">' +
+        f('브랜드', '<input type="text" id="c_brand" value="' + esc(c.brand || '') + '">') +
+        f('캠페인명', '<input type="text" id="c_name" value="' + esc(c.campaign_name || '') + '">') +
+      '</div>' +
+      f('이미지', '<div style="display:flex;gap:6px"><input type="text" id="c_image" value="' + esc(c.image_url || '') + '" placeholder="업로드 또는 URL">' +
+        '<label class="btn btn--xs" style="cursor:pointer;flex:none">업로드<input type="file" accept="image/*" data-upload="case-image" hidden></label></div>') +
+      '<div id="thumbPreview" style="margin:-4px 0 10px">' + (c.image_url ? '<img src="' + esc(c.image_url) + '" alt="" style="width:120px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">' : '') + '</div>' +
+      f('캠페인 목적', '<textarea id="c_goal" rows="2">' + esc(c.goal || '') + '</textarea>') +
+      f('기획·진행', '<textarea id="c_approach" rows="2">' + esc(c.approach || '') + '</textarea>') +
+      '<div class="form-row form-row--3">' +
+        f('조회수', '<input type="number" id="c_views" value="' + (c.views == null ? '' : c.views) + '">') +
+        f('도달 계정', '<input type="number" id="c_reach" value="' + (c.reach == null ? '' : c.reach) + '">') +
+        f('성과 집계 기준일', '<input type="date" id="c_date" value="' + esc(c.metrics_updated_at || '') + '">') +
+      '</div>' +
+      '<div class="form-row form-row--3">' +
+        f('저장', '<input type="number" id="c_saves" value="' + (c.saves == null ? '' : c.saves) + '">') +
+        f('공유', '<input type="number" id="c_shares" value="' + (c.shares == null ? '' : c.shares) + '">') +
+        f('순서', '<input type="number" id="c_order" value="' + (c.sort_order || 0) + '">') +
+      '</div>' +
+      f('저장·공유 요약 (숫자 대신 문구)', '<input type="text" id="c_saveshares" value="' + esc(c.saves_shares || '') + '" placeholder="저장 1,200 · 공유 380">') +
+      f('기타 주요 성과', '<textarea id="c_high" rows="2">' + esc(c.highlights || '') + '</textarea>') +
+      f('게시물 링크', '<input type="text" id="c_url" value="' + esc(c.post_url || '') + '" placeholder="https://www.instagram.com/p/...">') +
+      '<div style="padding-top:4px"><label class="check"><input type="checkbox" id="cp"' + (c.is_public ? ' checked' : '') + '> 공개</label></div>' +
+      '</form>';
+    openModal(isNew ? '캠페인 사례 추가' : '캠페인 사례 수정', body,
+      '<button class="btn" type="button" data-close>취소</button>' +
+      '<button class="btn btn--solid" type="button" data-act="case-submit" data-id="' + esc(c.id || '') + '">저장</button>', { wide: true });
+  }
+  async function submitCase(id) {
+    function num(v) { return v === '' ? null : Number(v); }
+    var row = {
+      channel_slug: CH,
+      brand: $('#c_brand').value.trim() || null,
+      campaign_name: $('#c_name').value.trim() || null,
+      image_url: $('#c_image').value.trim() || null,
+      goal: $('#c_goal').value.trim() || null,
+      approach: $('#c_approach').value.trim() || null,
+      views: num($('#c_views').value),
+      reach: num($('#c_reach').value),
+      saves: num($('#c_saves').value),
+      shares: num($('#c_shares').value),
+      saves_shares: $('#c_saveshares').value.trim() || null,
+      highlights: $('#c_high').value.trim() || null,
+      metrics_updated_at: $('#c_date').value || null,
+      post_url: $('#c_url').value.trim() || null,
+      sort_order: Number($('#c_order').value) || 0,
+      is_public: $('#cp').checked
+    };
+    if (!row.brand && !row.campaign_name) { toast('브랜드 또는 캠페인명을 입력하세요.', 'error'); return; }
+    try {
+      if (id) await B.api.updateRow('case_studies', id, row);
+      else await B.api.insertRows('case_studies', [row]);
+      closeModal(); toast('저장했습니다.', 'ok');
+      await loadData({ silent: true }); renderView();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+
+  async function saveChannelPatch(patch, okMsg) {
+    if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return false; }
+    try {
+      var row = await B.api.saveChannel(patch);
+      S.channel = row;
+      S.draft = clone(row);
+      ensureDraftShape();
+      renderTopState();
+      toast(okMsg || '저장했습니다.', 'ok');
+      return true;
+    } catch (e) { toast(errText(e), 'error'); return false; }
+  }
+
+  function prepareListsForSave(d) {
+    /* textarea 로 받은 줄바꿈 목록을 배열로 되돌립니다 */
+    (d.service.plans || []).forEach(function (p) {
+      if (p.fitForText != null) { p.fitFor = splitLines(p.fitForText); delete p.fitForText; }
+      if (p.bulletsText != null) { p.bullets = splitLines(p.bulletsText); delete p.bulletsText; }
+    });
+    if (d.hero.chipsText != null) { d.hero.chips = splitLines(d.hero.chipsText); delete d.hero.chipsText; }
+  }
+  function splitLines(s) {
+    return String(s || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function channelPatch(d) {
+    return {
+      name: d.name, brand_en: d.brand_en, handle: d.handle, label: d.label,
+      as_of: d.as_of, source: d.source,
+      hero: d.hero, performance: d.performance, why: d.why, audience: d.audience,
+      content_data: d.content_data, service: d.service, contact: d.contact,
+      categories: d.categories, sections: d.sections, admin_settings: d.admin_settings
+    };
+  }
+
+  /* ---------- 업로드 ---------- */
+  async function handleUpload(kind, input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { toast('이미지는 10MB 이하만 올릴 수 있습니다.', 'error'); return; }
+    var folder = kind === 'brand-logo' ? 'brands' : kind === 'case-image' ? 'cases' : 'portfolio';
+    try {
+      toast('업로드 중…');
+      var url = await B.api.uploadImage(file, folder);
+      var target = kind === 'brand-logo' ? '#b_logo' : kind === 'case-image' ? '#c_image' : '#i_thumb';
+      var el = $(target);
+      if (el) el.value = url;
+      var prev = $('#thumbPreview');
+      if (prev) prev.innerHTML = kind === 'brand-logo'
+        ? '<img src="' + esc(url) + '" alt="" style="height:48px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px">'
+        : '<img src="' + esc(url) + '" alt="" style="width:120px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">';
+      toast('이미지를 올렸습니다. 저장을 눌러 반영하세요.', 'ok');
+    } catch (e) {
+      toast('업로드 실패: ' + errText(e), 'error');
+    } finally {
+      input.value = '';
+    }
+  }
+
+  /* ---------- 시드 ---------- */
+  async function seedData() {
+    if (!DEFAULTS) { toast('data.js 를 불러오지 못했습니다.', 'error'); return; }
+    var msg = S.channel
+      ? '이미 채널 데이터가 있습니다. 현재 DB의 채널 설정을 data.js 초기값으로 <b>덮어쓰고</b>, 없는 콘텐츠 11건을 추가합니다.'
+      : '현재 미디어킷(data.js)의 수치·타깃·콘텐츠 11건·광고 상품을 DB에 넣습니다.';
+    var ok = await confirmBox(msg, '불러오기');
+    if (!ok) return;
+
+    var D = DEFAULTS;
+    var sections = {};
+    SECTION_KEYS.forEach(function (s) { sections[s.key] = true; });
+    var row = {
+      channel_slug: CH,
+      name: D.meta.brandKo, brand_en: D.meta.brandEn, handle: D.meta.handle,
+      label: D.meta.label, as_of: D.meta.asOf, source: D.meta.source,
+      hero: D.hero, performance: D.performance, why: D.why, audience: D.audience,
+      content_data: D.content, service: D.service, contact: D.contact,
+      categories: D.portfolio.categories, sections: sections,
+      admin_settings: { items_initialized: true, seeded_at: new Date().toISOString() },
+      is_published: true, published_at: new Date().toISOString()
+    };
+    try {
+      var ch;
+      if (S.channel) {
+        ch = await B.api.saveChannel(row);
+      } else {
+        ch = await B.api.insertChannel(row);
+      }
+      var existing = {};
+      S.items.forEach(function (i) { existing[i.slug] = true; });
+      var maxP = D.portfolio.items.reduce(function (m, i) { return Math.max(m, i.priority || 0); }, 0);
+      var rows = D.portfolio.items.filter(function (i) { return !existing[i.id]; }).map(function (i) {
+        return {
+          channel_slug: CH,
+          slug: i.id,
+          title: i.title,
+          brand: null,
+          type: i.type || null,
+          categories: i.categories || [],
+          collab: i.collab === 'paid' ? 'paid' : i.collab === 'press' ? 'editorial' : null,
+          pinned: false,
+          sort_order: (maxP - (i.priority || 0)) * 10,
+          is_public: true,
+          thumb_url: i.thumb || null,
+          post_url: i.link || null,
+          published_at: i.publishedAt || null,
+          metrics_updated_at: i.collectedAt ? i.collectedAt.replace(/\./g, '-') : null,
+          views: i.metrics ? i.metrics.views : null,
+          reach: i.metrics ? i.metrics.reach : null,
+          likes: i.metrics ? i.metrics.likes : null,
+          comments: i.metrics ? i.metrics.comments : null,
+          saves: i.metrics ? i.metrics.saves : null,
+          shares: i.metrics ? i.metrics.shares : null,
+          non_follower_ratio: i.metrics && i.metrics.nonFollowerPct != null ? i.metrics.nonFollowerPct : null,
+          campaign_goal: i.objective || null,
+          production_note: i.work || null,
+          visible_metrics: {}
+        };
+      });
+      if (rows.length) await B.api.insertRows('portfolio_items', rows);
+      toast('초기 데이터를 DB에 넣었습니다. (' + (rows.length ? rows.length + '개 콘텐츠' : '채널 설정') + ')', 'ok');
+      await loadData();
+    } catch (e) {
+      toast(errText(e), 'error');
+    }
+  }
+
+  /* ---------- 미리보기 / 공개 ---------- */
+  function previewPayload() {
+    var ch = clone(S.draft);
+    return {
+      channel: ch,
+      items: S.items,
+      partners: S.partners,
+      cases: S.cases,
+      savedAt: new Date().toISOString()
+    };
+  }
+  function openPreview() {
+    if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return; }
+    try {
+      localStorage.setItem('mediakit:preview:v1', JSON.stringify(previewPayload()));
+    } catch (e) { toast('미리보기 저장 실패: ' + e.message, 'error'); return; }
+    window.open('../?preview=1', '_blank', 'noopener');
+    toast('미리보기를 새 탭에서 열었습니다.');
+  }
+  async function publish() {
+    if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return; }
+    var d = clone(S.draft);
+    prepareListsForSave(d);
+    var patch = channelPatch(d);
+    patch.is_published = true;
+    patch.published_at = new Date().toISOString();
+    var ok = await saveChannelPatch(patch, '공개 반영을 저장했습니다.');
+    if (!ok) return;
+    try { localStorage.removeItem('mediakit:preview:v1'); } catch (e) {}
+    window.open('../?v=' + Date.now(), '_blank', 'noopener');
+    toast('최종 공개 반영 완료 — 공개 페이지를 새로 열었습니다.', 'ok');
+  }
+
+  /* ---------- 내보내기/가져오기 ---------- */
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type || 'application/json;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function exportJson() {
+    var data = {
+      exported_at: new Date().toISOString(),
+      version: 2,
+      channel_slug: CH,
+      channel: S.channel,
+      items: S.items,
+      partners: S.partners,
+      cases: S.cases,
+      instagram: (S.integration && S.integration.instagram) || null
+    };
+    download('mediakit-backup-' + today() + '.json', JSON.stringify(data, null, 2));
+    toast('JSON 백업을 내려받았습니다.', 'ok');
+  }
+  function exportCsv() {
+    var headers = CSV_HEADERS;
+    var lines = [headers.join(',')];
+    sortedItems().forEach(function (it) {
+      var row = [
+        it.slug, it.title, it.brand || '', it.type || '', (it.categories || []).join(';'),
+        it.collab || '', it.pinned ? 'true' : 'false', it.sort_order || 0, it.is_public ? 'true' : 'false',
+        it.thumb_url || '', it.post_url || '', it.published_at || '', it.metrics_updated_at || '',
+        it.views == null ? '' : it.views, it.reach == null ? '' : it.reach,
+        it.likes == null ? '' : it.likes, it.comments == null ? '' : it.comments,
+        it.saves == null ? '' : it.saves, it.shares == null ? '' : it.shares,
+        it.non_follower_ratio == null ? '' : it.non_follower_ratio,
+        it.campaign_goal || '', it.production_note || ''
+      ];
+      lines.push(row.map(function (v) {
+        var s = String(v == null ? '' : v);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(','));
+    });
+    download('mediakit-contents-' + today() + '.csv', '\uFEFF' + lines.join('\n'), 'text/csv');
+    toast('CSV 를 내려받았습니다.', 'ok');
+  }
+  async function importJson(file) {
+    if (!file) return;
+    var text = await file.text();
+    var data;
+    try { data = JSON.parse(text); } catch (e) { toast('JSON 형식이 아닙니다.', 'error'); return; }
+    var ok = await confirmBox('JSON 의 채널 설정·콘텐츠·브랜드·사례를 현재 DB에 반영합니다. 같은 슬러그/이름은 갱신됩니다.', '가져오기');
+    if (!ok) return;
+    try {
+      if (data.channel) {
+        var chRow = Object.assign({}, data.channel);
+        ['id', 'created_at', 'updated_at'].forEach(function (k) { delete chRow[k]; });
+        chRow.channel_slug = CH;
+        if (S.channel) await B.api.saveChannel(chRow);
+        else await B.api.insertChannel(chRow);
+      }
+      if (Array.isArray(data.items)) {
+        for (var i = 0; i < data.items.length; i++) {
+          var row = Object.assign({}, data.items[i]);
+          delete row.id; delete row.created_at; delete row.updated_at;
+          row.channel_slug = CH;
+          var hit = S.items.find(function (x) { return x.slug === row.slug; });
+          if (hit) await B.api.updateRow('portfolio_items', hit.id, row);
+          else await B.api.insertRows('portfolio_items', [row]);
+        }
+      }
+      if (Array.isArray(data.partners)) {
+        for (var p = 0; p < data.partners.length; p++) {
+          var br = Object.assign({}, data.partners[p]);
+          delete br.id; delete br.created_at; delete br.updated_at;
+          br.channel_slug = CH;
+          var hitB = S.partners.find(function (x) { return x.name === br.name; });
+          if (hitB) await B.api.updateRow('brand_partners', hitB.id, br);
+          else await B.api.insertRows('brand_partners', [br]);
+        }
+      }
+      if (Array.isArray(data.cases)) {
+        for (var c = 0; c < data.cases.length; c++) {
+          var cr = Object.assign({}, data.cases[c]);
+          delete cr.id; delete cr.created_at; delete cr.updated_at;
+          cr.channel_slug = CH;
+          var hitC = S.cases.find(function (x) { return x.brand === cr.brand && x.campaign_name === cr.campaign_name; });
+          if (hitC) await B.api.updateRow('case_studies', hitC.id, cr);
+          else await B.api.insertRows('case_studies', [cr]);
+        }
+      }
+      toast('가져오기를 완료했습니다.', 'ok');
+      await loadData();
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+
+  /* ============================================================
+     이벤트
+     ============================================================ */
+  document.addEventListener('click', async function (e) {
+    var close = e.target.closest('[data-close]');
+    if (close) { closeModal(); return; }
+
+    var tg = e.target.closest('[data-toggle]');
+    if (tg) {
+      var on = tg.getAttribute('aria-checked') !== 'true';
+      tg.setAttribute('aria-checked', on ? 'true' : 'false');
+      if (S.draft) setPath(S.draft, tg.getAttribute('data-toggle'), on);
+      if (tg.hasAttribute('data-save') && S.draft) {
+        await saveChannelPatch({ sections: S.draft.sections }, on ? '섹션을 공개했습니다.' : '섹션을 비공개로 바꿨습니다.');
+      }
+      return;
+    }
+
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.getAttribute('data-act');
+    var id = t.getAttribute('data-id') || '';
+    var v = t.getAttribute('data-val') || '';
+
+    switch (act) {
+      case 'pw-toggle': {
+        var pw = $('#password');
+        pw.type = pw.type === 'password' ? 'text' : 'password';
+        t.textContent = pw.type === 'password' ? '보기' : '숨기기';
+        break;
+      }
+      case 'logout':
+        await B.auth.signOut();
+        S.channel = null; S.items = []; S.partners = []; S.cases = [];
+        showLogin();
+        break;
+      case 'drawer':
+        $('#app').classList.add('drawer-open');
+        $('#drawerBack').hidden = false;
+        break;
+      case 'drawer-close':
+        $('#app').classList.remove('drawer-open');
+        $('#drawerBack').hidden = true;
+        break;
+      case 'nav':
+        S.view = v;
+        renderView();
+        window.scrollTo({ top: 0 });
+        break;
+      case 'reload':
+        location.reload();
+        break;
+      case 'seed':
+        seedData();
+        break;
+      case 'copy-link': {
+        var url = location.origin + location.pathname.replace(/\/admin\/?$/, '/');
+        try { await navigator.clipboard.writeText(url); toast('공개 주소를 복사했습니다.', 'ok'); }
+        catch (err) { toast(url, 'ok'); }
+        break;
+      }
+      case 'preview': openPreview(); break;
+      case 'publish': publish(); break;
+
+      /* 콘텐츠 */
+      case 'item-new': openItemModal(null, true); break;
+      case 'item-edit': {
+        var it = S.items.find(function (x) { return x.id === id; });
+        if (it) openItemModal(it, false);
+        break;
+      }
+      case 'item-submit': submitItem(id || null); break;
+      case 'item-pin': togglePinned(id); break;
+      case 'item-vis': toggleVisible(id); break;
+      case 'item-up': moveItem(id, -1); break;
+      case 'item-down': moveItem(id, 1); break;
+      case 'item-del': deleteItems([id]); break;
+      case 'select': {
+        if (t.checked) S.selected[id] = true; else delete S.selected[id];
+        t.closest('.row-item').classList.toggle('is-selected', t.checked);
+        /* 카운터 갱신을 위해 목록만 다시 그립니다 */
+        renderView();
+        break;
+      }
+      case 'select-all': {
+        var list = filteredItems();
+        if (t.checked) list.forEach(function (x) { S.selected[x.id] = true; });
+        else S.selected = {};
+        renderView();
+        break;
+      }
+      case 'bulk-clear': S.selected = {}; renderView(); break;
+      case 'bulk-del': deleteItems(Object.keys(S.selected)); break;
+      case 'bulk-cat-add':
+      case 'bulk-cat-remove': {
+        var cat = ($('#bulkCat') || {}).value;
+        if (!cat) { toast('카테고리를 선택하세요.', 'error'); return; }
+        bulkPatch(function (it) {
+          var cats = (it.categories || []).slice();
+          if (act === 'bulk-cat-add') {
+            if (cats.indexOf(cat) === -1) cats.push(cat);
+          } else {
+            cats = cats.filter(function (c) { return c !== cat; });
+          }
+          return { categories: cats };
+        });
+        break;
+      }
+      case 'bulk-basic': {
+        var tp = ($('#bulkType') || {}).value;
+        var co = ($('#bulkCollab') || {}).value;
+        if (!tp && !co) { toast('변경할 형식이나 협업을 선택하세요.', 'error'); return; }
+        bulkPatch(function () {
+          var patch = {};
+          if (tp) patch.type = tp === 'none' ? null : tp;
+          if (co) patch.collab = co === 'none' ? null : co;
+          return patch;
+        });
+        break;
+      }
+      case 'bulk-pub': {
+        bulkPatch(function () { return { is_public: v === '1' }; });
+        break;
+      }
+
+      /* CSV */
+      case 'csv-open': openCsvModal(); break;
+      case 'csv-download': downloadCsvTemplate(); break;
+      case 'csv-parse': csvParseFromModal(); break;
+      case 'csv-apply': csvApply(); break;
+
+      /* 카테고리 */
+      case 'cat-add': addCategory(); break;
+      case 'cat-del': removeCategory(Number(v)); break;
+      case 'cat-save': {
+        var prevCats = (S.channel && S.channel.categories) || [];
+        var nextCats = clone(S.draft.categories || []);
+        var renames = [];
+        prevCats.forEach(function (old) {
+          var hit = nextCats.filter(function (x) { return x.key === old.key; })[0];
+          if (hit && hit.label !== old.label) renames.push([old.label, hit.label]);
+        });
+        var okc = await saveChannelPatch({ categories: nextCats }, '카테고리를 저장했습니다.');
+        if (okc && renames.length) await renameItemCategories(renames);
+        if (okc) renderView();
+        break;
+      }
+
+      /* 브랜드 */
+      case 'brand-new': openBrandModal(null); break;
+      case 'brand-edit': {
+        var b = S.partners.find(function (x) { return x.id === id; });
+        if (b) openBrandModal(b);
+        break;
+      }
+      case 'brand-submit': submitBrand(id || null); break;
+      case 'brand-del': {
+        var okb = await confirmBox('이 브랜드를 삭제할까요?', '삭제');
+        if (!okb) break;
+        try { await B.api.deleteRows('brand_partners', [id]); toast('삭제했습니다.', 'ok'); await loadData({ silent: true }); renderView(); }
+        catch (err) { toast(errText(err), 'error'); }
+        break;
+      }
+
+      /* 사례 */
+      case 'case-new': openCaseModal(null); break;
+      case 'case-edit': {
+        var c = S.cases.find(function (x) { return x.id === id; });
+        if (c) openCaseModal(c);
+        break;
+      }
+      case 'case-submit': submitCase(id || null); break;
+      case 'case-del': {
+        var okc2 = await confirmBox('이 사례를 삭제할까요?', '삭제');
+        if (!okc2) break;
+        try { await B.api.deleteRows('case_studies', [id]); toast('삭제했습니다.', 'ok'); await loadData({ silent: true }); renderView(); }
+        catch (err) { toast(errText(err), 'error'); }
+        break;
+      }
+
+      /* 광고 상품 */
+      case 'extra-add': {
+        S.draft.service.extras = S.draft.service.extras || { title: '추가 협업 옵션', items: [] };
+        S.draft.service.extras.items = S.draft.service.extras.items || [];
+        S.draft.service.extras.items.push({ title: '', desc: '' });
+        renderView();
+        break;
+      }
+      case 'extra-del': {
+        S.draft.service.extras.items.splice(Number(v), 1);
+        renderView();
+        break;
+      }
+      case 'info-add': {
+        S.draft.contact.info = S.draft.contact.info || [];
+        S.draft.contact.info.push({ label: '', value: '', href: '' });
+        renderView();
+        break;
+      }
+      case 'info-del': {
+        S.draft.contact.info.splice(Number(v), 1);
+        renderView();
+        break;
+      }
+      case 'region-add': {
+        var gi = Number(v);
+        var g = S.draft.audience.region.groups[gi];
+        g.rows = g.rows || [];
+        g.rows.splice(Math.max(0, g.rows.length - 1), 0, { name: '', value: 0 });
+        renderView();
+        break;
+      }
+      case 'region-del': {
+        var parts = v.split(':');
+        var gg = S.draft.audience.region.groups[Number(parts[0])];
+        gg.rows.splice(Number(parts[1]), 1);
+        renderView();
+        break;
+      }
+
+      /* 저장 */
+      case 'save-insights': {
+        var d2 = clone(S.draft);
+        var ok2 = await saveChannelPatch({
+          as_of: d2.as_of, source: d2.source, label: d2.label,
+          performance: d2.performance, audience: d2.audience
+        }, '인사이트를 저장했습니다.');
+        if (ok2) renderView();
+        break;
+      }
+      case 'save-plans': {
+        var d3 = clone(S.draft);
+        prepareListsForSave(d3);
+        var ok3 = await saveChannelPatch({ service: d3.service }, '광고 상품을 저장했습니다.');
+        if (ok3) renderView();
+        break;
+      }
+      case 'settings-save': {
+        var d4 = clone(S.draft);
+        prepareListsForSave(d4);
+        var ok4 = await saveChannelPatch(channelPatch(d4), '설정을 저장했습니다.');
+        if (ok4) renderView();
+        break;
+      }
+
+      /* 인스타그램 */
+      case 'ig-save': {
+        var ig = {
+          handle: ($('#igHandle') || {}).value || '',
+          user_id: ($('#igUserId') || {}).value || '',
+          token: ($('#igToken') || {}).value || '',
+          note: ($('#igNote') || {}).value || '',
+          connected: false
+        };
+        try {
+          await B.api.saveIntegration(ig);
+          S.integration = { instagram: ig };
+          toast('인스타그램 설정을 저장했습니다. (실제 API 연동은 아직 꺼져 있습니다)', 'ok');
+          renderView();
+        } catch (e) { toast(errText(e), 'error'); }
+        break;
+      }
+
+      /* 백업 */
+      case 'export-json': exportJson(); break;
+      case 'export-csv': exportCsv(); break;
+      case 'forgot-open': {
+        var emailNow = S.session && S.session.user ? S.session.user.email : '';
+        try {
+          await B.auth.resetPassword(emailNow);
+          toast('재설정 메일을 보냈습니다. 받은편지함을 확인하세요.', 'ok');
+        } catch (e) { toast(errText(e), 'error'); }
+        break;
+      }
+    }
+  });
+
+  /* 입력 → 초안 반영 */
+  var syncDraft = function (e) {
+    var el = e.target.closest('[data-path]');
+    if (!el || !S.draft) return;
+    setPath(S.draft, el.getAttribute('data-path'), val(el));
+  };
+  document.addEventListener('input', syncDraft);
+  document.addEventListener('change', function (e) {
+    syncDraft(e);
+    var f = e.target.closest('[data-upload]');
+    if (f) handleUpload(f.getAttribute('data-upload'), f);
+    if (e.target.id === 'importFile' && e.target.files && e.target.files[0]) {
+      importJson(e.target.files[0]);
+      e.target.value = '';
+    }
+    if (e.target.id === 'fq') {
+      S.filter.q = e.target.value;
+      var pos = e.target.selectionStart;
+      renderView();
+      var q = $('#fq');
+      if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (err) {} }
+    }
+    if (e.target.id === 'fcat') { S.filter.cat = e.target.value; renderView(); }
+    if (e.target.id === 'ftype') { S.filter.type = e.target.value; renderView(); }
+    if (e.target.id === 'fcollab') { S.filter.collab = e.target.value; renderView(); }
+    if (e.target.id === 'fpub') { S.filter.pub = e.target.value; renderView(); }
+  });
+
+  /* 로그인 폼 */
+  function bindLoginForms() {
+    $('#signinForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var err = $('#loginError');
+      var btn = $('#signinBtn');
+      err.hidden = true; btn.disabled = true; btn.textContent = '로그인 중…';
+      try {
+        await B.auth.signIn($('#email').value.trim(), $('#password').value);
+        btn.textContent = '로그인';
+      } catch (e2) {
+        err.textContent = errText(e2);
+        err.hidden = false;
+        btn.disabled = false; btn.textContent = '로그인';
+      }
+    });
+    $('#resetForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var msg = $('#resetMsg');
+      msg.hidden = false; msg.className = 'alert alert--info'; msg.textContent = '보내는 중…';
+      try {
+        await B.auth.resetPassword($('#resetEmail').value.trim());
+        msg.className = 'alert alert--ok';
+        msg.textContent = '재설정 메일을 보냈습니다. 메일의 링크를 열면 새 비밀번호를 정할 수 있습니다.';
+      } catch (e2) {
+        msg.className = 'alert alert--error';
+        msg.textContent = errText(e2);
+      }
+    });
+    $('#signupFormEl').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var msg = $('#signupMsg');
+      msg.hidden = false; msg.className = 'alert alert--info'; msg.textContent = '가입 요청 중…';
+      try {
+        var r = await B.auth.signUp($('#signupEmail').value.trim(), $('#signupPassword').value);
+        if (r && r.user && !r.session) {
+          msg.className = 'alert alert--ok';
+          msg.textContent = '가입 신청이 접수되었습니다. 받은 메일의 인증 링크를 연 뒤 로그인하세요.';
+        } else {
+          msg.className = 'alert alert--ok';
+          msg.textContent = '가입되었습니다. 이제 로그인할 수 있습니다.';
+        }
+      } catch (e2) {
+        msg.className = 'alert alert--error';
+        msg.textContent = errText(e2);
+      }
+    });
+    $('#newPasswordForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var msg = $('#recoveryMsg');
+      msg.hidden = false; msg.className = 'alert alert--info'; msg.textContent = '변경 중…';
+      try {
+        await B.auth.updatePassword($('#newPassword').value);
+        msg.className = 'alert alert--ok';
+        msg.textContent = '비밀번호를 바꿨습니다. 잠시 후 관리자 화면으로 이동합니다.';
+        setTimeout(function () { showLoginPanel('login'); window.history.replaceState(null, '', location.pathname); }, 1400);
+      } catch (e2) {
+        msg.className = 'alert alert--error';
+        msg.textContent = errText(e2);
+      }
+    });
+  }
+
+  /* 로그인 화면 링크 */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]');
+    if (!t) return;
+    var act = t.getAttribute('data-act');
+    if (act === 'forgot') showLoginPanel('forgot');
+    if (act === 'forgot-back') showLoginPanel('login');
+    if (act === 'signup-open') showLoginPanel('signup');
+    if (act === 'signup-back') showLoginPanel('login');
+  });
+
+  /* ESC 로 모달 닫기 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeModal();
+  });
+
+  /* ============================================================
+     시작
+     ============================================================ */
+  function boot() {
+    bindLoginForms();
+    if (!B.auth.configured()) {
+      showLogin();
+      var err = $('#loginError');
+      err.textContent = B.auth.initError() || '연결을 준비하지 못했습니다.';
+      err.hidden = false;
+      $('#signinBtn').disabled = true;
+      return;
+    }
+
+    B.auth.onChange(function (event, session) {
+      if (event === 'PASSWORD_RECOVERY') {
+        $('#boot').hidden = true;
+        $('#login').hidden = false;
+        $('#app').hidden = true;
+        showLoginPanel('recovery');
+        return;
+      }
+      if (session) {
+        if (!S.session || S.session.user.id !== session.user.id) enterApp(session);
+        else { S.session = session; }
+      } else {
+        S.session = null;
+        showLogin();
+      }
+    });
+
+    B.auth.getSession().then(function (session) {
+      if (session) enterApp(session);
+      else showLogin();
+    }).catch(function () {
+      showLogin();
+    });
+  }
+
+  /* 카테고리 라벨 변경 시 콘텐츠 태그 동기화 */
+  async function renameItemCategories(renames) {
+    try {
+      for (var i = 0; i < S.items.length; i++) {
+        var it = S.items[i];
+        var cats = (it.categories || []).slice();
+        var touched = false;
+        renames.forEach(function (pair) {
+          var idx = cats.indexOf(pair[0]);
+          if (idx !== -1) { cats[idx] = pair[1]; touched = true; }
+        });
+        if (touched) await B.api.updateRow('portfolio_items', it.id, { categories: cats });
+      }
+      if (renames.length) {
+        toast('카테고리 이름을 콘텐츠 ' + S.items.length + '건에 함께 반영했습니다.', 'ok');
+        await loadData({ silent: true });
+        renderView();
+      }
+    } catch (e) { toast(errText(e), 'error'); }
+  }
+  function addCategory() {
+    var key = ($('#newCatKey') || {}).value || '';
+    var label = ($('#newCatLabel') || {}).value || '';
+    if (!label.trim()) { toast('카테고리 이름을 입력하세요.', 'error'); return; }
+    S.draft.categories = S.draft.categories || [];
+    key = key.trim() || ('cat-' + (S.draft.categories.length + 1));
+    if (S.draft.categories.some(function (c) { return c.key === key; })) {
+      toast('이미 있는 key 입니다.', 'error'); return;
+    }
+    S.draft.categories.push({ key: key, label: label.trim() });
+    renderView();
+    toast('카테고리를 추가했습니다. 저장을 눌러 반영하세요.');
+  }
+  function removeCategory(i) {
+    var c = S.draft.categories[i];
+    if (!c) return;
+    S.draft.categories.splice(i, 1);
+    renderView();
+    toast('"' + c.label + '" 카테고리를 목록에서 뺐습니다. 저장을 눌러 반영하세요.');
+  }
+
+  boot();
+})();
