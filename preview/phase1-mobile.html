@@ -19,14 +19,30 @@
 </head>
 <body>
 <h1>복대리 탐방 미디어킷 — 모바일 폭 390px 렌더링 확인</h1>
-<p class="note">배포된 공개 페이지를 390×844 iframe으로 띄운 확인용 화면입니다. 색인되지 않습니다.</p>
+<p class="note">배포된 공개 페이지를 390×844 iframe으로 띄우고 해당 섹션으로 스크롤한 확인용 화면입니다. 색인되지 않습니다.</p>
 <div class="board">
-  <figure><figcaption>01 · HERO</figcaption><iframe src="../#top"></iframe></figure>
-  <figure><figcaption>02 · AGENCY PARTNERSHIP</figcaption><iframe src="../#agency"></iframe></figure>
-  <figure><figcaption>03 · PROCESS 7단계</figcaption><iframe src="../#process"></iframe></figure>
-  <figure><figcaption>04 · 예상 견적 계산기</figcaption><iframe src="../#estimator"></iframe></figure>
-  <figure><figcaption>05 · 협업 문의 폼</figcaption><iframe src="../#inquiry"></iframe></figure>
-  <figure><figcaption>06 · CONTACT 하단</figcaption><iframe src="../#contact"></iframe></figure>
+  <figure><figcaption>01 · HERO</figcaption><iframe src="../" data-go="top"></iframe></figure>
+  <figure><figcaption>02 · AGENCY PARTNERSHIP</figcaption><iframe src="../" data-go="agency"></iframe></figure>
+  <figure><figcaption>03 · PROCESS 7단계</figcaption><iframe src="../" data-go="process"></iframe></figure>
+  <figure><figcaption>04 · 예상 견적 계산기</figcaption><iframe src="../" data-go="estimator"></iframe></figure>
+  <figure><figcaption>05 · 협업 문의 폼</figcaption><iframe src="../" data-go="inquiry"></iframe></figure>
+  <figure><figcaption>06 · CONTACT 하단</figcaption><iframe src="../" data-go="contact"></iframe></figure>
 </div>
+<script>
+  var frames = document.querySelectorAll('iframe[data-go]');
+  Array.prototype.forEach.call(frames, function (f) {
+    function go() {
+      try {
+        var w = f.contentWindow, d = w.document;
+        var id = f.getAttribute('data-go');
+        var el = id === 'top' ? d.getElementById('top') : d.getElementById(id);
+        if (w.__mediakitGo) return;
+        w.__mediakitGo = 1;
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
+      } catch (e) {}
+    }
+    f.addEventListener('load', function () { setTimeout(go, 900); });
+  });
+</script>
 </body>
 </html>
