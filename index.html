@@ -641,8 +641,8 @@ a.info-value:hover{color:#F0B79F}
   </div>
 </div>
 
-<script src="data.js?v=20261208a"></script>
-<script src="assets/mediakit-live.js?v=20261208a"></script>
+<script src="data.js?v=20261208b"></script>
+<script src="assets/mediakit-live.js?v=20261208b"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <script>
 (function () {
@@ -766,6 +766,10 @@ a.info-value:hover{color:#F0B79F}
     };
     Object.keys(ids).forEach(function (key) {
       var on = s[key] !== false;
+      if (key === 'cases') {
+        var CSx = D.caseStudies;
+        on = on && !!(CSx && CSx.enabled && CSx.items && CSx.items.length);
+      }
       var el = document.getElementById(ids[key]);
       if (el) el.hidden = !on;
       Array.prototype.forEach.call(document.querySelectorAll('a[href="#' + ids[key] + '"]'), function (a) {
