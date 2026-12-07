@@ -311,7 +311,7 @@ window.MEDIAKIT = {
   contact: {
     label: "CONTACT",
     kicker: "광고 협업 문의",
-    headline: "브랜드의 새로운 소식, 복대리 탐방과 함께 전달하세요.",
+    headline: "브랜드의 새로운 소식, 복대리\u00A0탐방과 함께 전달하세요.",
     body: "팝업스토어, 전시, 브랜드 캠페인, 신제품 출시 등 다양한 콘텐츠 협업을 제안받고 있습니다.",
     infoTitle: "채널 정보",
     info: [
