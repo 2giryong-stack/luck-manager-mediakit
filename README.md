@@ -14,7 +14,7 @@
 | `index.html` | 레이아웃 · 스타일 · 차트(도넛/막대) · 카운트업 · 필터 · 스크롤 애니메이션 |
 | `data.js` | 기본값(폴백) — 모든 수치 · 기준일 · 타깃 데이터 · 브랜드 파트너 · 포트폴리오 · 캠페인 사례 · 광고 상품 · 연락처 |
 | `assets/mediakit-live.js` | Supabase REST 로 채널·콘텐츠·브랜드·사례를 읽어 화면에 반영 (실패 시 data.js 폴백) |
-| `admin/` | PC·모바일 통합 관리자 페이지 (`/admin/`) — 로그인 · 10개 메뉴 |
+| `admin/` | PC·모바일 통합 관리자 페이지 (`/admin/`) — 로그인 · 12개 메뉴 |
 | `scripts/sync-instagram.mjs` | Instagram Graph API 자동 수집 (Node 20 내장 fetch · 외부 패키지 없음) |
 | `deploy/sync-instagram.workflow.yml` | 매일 06:00 KST 자동 실행 워크플로 — **처음 한 번** `.github/workflows/sync-instagram.yml` 로 복사 |
 | `supabase/schema.sql` | 테이블 · RLS · Storage 버킷 생성 SQL (최초 1회) |

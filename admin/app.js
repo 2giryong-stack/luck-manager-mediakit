@@ -143,7 +143,9 @@
   function errText(e) {
     if (!e) return '알 수 없는 오류가 발생했습니다.';
     if (e.code === 'PGRST205') return 'DB 테이블이 아직 없습니다. Supabase SQL Editor 에서 supabase/schema.sql 을 먼저 실행하세요.';
-    if (e.code === 'PGRST204') return 'DB에 4단계 컬럼이 없습니다. Supabase SQL Editor 에서 supabase/migration-stage4-approval.sql 을 실행하세요.';
+    if (e.code === 'PGRST204' || /agency_partnership|process_faqs/i.test(e.message || '')) {
+      return 'DB에 Phase 1 컬럼이 없습니다. Supabase SQL Editor 에서 supabase/migration-phase1-sales.sql 을 실행하세요.';
+    }
     if (e.code === '42501' || /permission|policy/i.test(e.message || '')) return '권한이 없습니다. 관리자 계정(bbbxks@naver.com)으로 로그인했는지 확인하세요.';
     if (/Invalid login credentials/i.test(e.message || '')) return '이메일 또는 비밀번호가 올바르지 않습니다.';
     if (/Email not confirmed/i.test(e.message || '')) return '이메일 인증이 필요합니다. 받은 메일의 인증 링크를 먼저 열어 주세요.';
