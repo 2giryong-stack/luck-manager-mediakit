@@ -4,7 +4,7 @@
    이 파일의 값만 수정하면 페이지의 모든 수치·차트·카드가 바뀝니다.
    · 숫자(value)는 카운트업 애니메이션에 쓰이는 실제 값입니다.
    · approx: true 인 항목은 화면에 "약"이 자동으로 붙습니다.
-   · 비어 있는 값("")은 화면에서 해당 요소가 숨겨집니다.
+   · 비어 있는 값("")과 null 은 화면에서 해당 요소가 숨겨집니다.
    ============================================================ */
 
 window.MEDIAKIT = {
@@ -28,11 +28,6 @@ window.MEDIAKIT = {
     ctas: [
       { label: "광고 협업 문의", href: "#contact", style: "solid" },
       { label: "콘텐츠 포트폴리오", href: "#portfolio", style: "ghost" }
-    ],
-    strip: [
-      { label: "최근 90일 조회수", approx: false, value: 760.9, decimals: 1, unit: "만 회" },
-      { label: "최근 90일 도달 계정", approx: false, value: 349.8, decimals: 1, unit: "만" },
-      { label: "인스타그램 팔로워", approx: false, value: 10008, decimals: 0, unit: "명" }
     ]
   },
 
@@ -209,47 +204,257 @@ window.MEDIAKIT = {
     brands: []
   },
 
-  /* ---------- 06. CONTENT PORTFOLIO ---------- */
+  /* ---------- 06. CAMPAIGN CASE STUDY ----------
+     실제 성과 데이터가 등록되기 전까지는 enabled: false 로 두어
+     공개 화면에서 섹션 전체가 보이지 않습니다.
+     사례를 등록하려면 enabled: true 로 바꾸고 items 를 채우세요.
+     사례 예시:
+     {
+       brand: "브랜드명",
+       campaign: "캠페인명",
+       thumb: "images/case-01.jpg",        // 실제 콘텐츠 이미지
+       objective: "광고 캠페인 목적",
+       work: "콘텐츠 기획 및 진행 방식",
+       metrics: { views: null, reach: null, saves: null, shares: null },  // 확인된 값만 입력
+       other: "기타 주요 성과",             // 비우면 숨김
+       collectedAt: "2026.00.00",          // 성과 집계 기준일
+       link: "https://www.instagram.com/p/..."  // 실제 콘텐츠 링크
+     }
+     ------------------------------------------------------------ */
+  caseStudies: {
+    enabled: false,
+    label: "CAMPAIGN CASE STUDY",
+    kicker: "광고 캠페인 성공 사례",
+    title: "브랜드 캠페인은 이렇게 성과로 이어집니다.",
+    note: "확인된 캠페인 성과가 정리되는 대로 순차 공개됩니다.",
+    items: []
+  },
+
+  /* ---------- 07. CONTENT PORTFOLIO ---------- */
   portfolio: {
     label: "CONTENT PORTFOLIO",
     kicker: "콘텐츠 포트폴리오",
     title: "트렌드를 콘텐츠로 만듭니다.",
+
+    /* 업종 카테고리 — key 는 URL(?cat=key)에, label 은 화면과 콘텐츠에 씁니다.
+       배열에서 항목을 추가·수정·삭제하면 필터가 그대로 따라갑니다. */
     categories: [
-      "팝업스토어",
-      "브랜드 캠페인",
-      "전시 및 문화생활",
-      "캐릭터 및 IP 컬래버레이션",
-      "뷰티 및 패션",
-      "신제품 출시",
-      "라이프스타일"
+      { key: "character-ip", label: "캐릭터·IP" },
+      { key: "fashion", label: "패션·라이프스타일" },
+      { key: "beauty", label: "뷰티·코스메틱" },
+      { key: "fnb", label: "F&B" },
+      { key: "game", label: "게임·이스포츠" },
+      { key: "exhibition", label: "전시·문화" },
+      { key: "travel", label: "여행·레저" },
+      { key: "retail", label: "유통·테크" }
     ],
-    filters: [
+
+    /* 콘텐츠 형식 필터 */
+    typeFilters: [
       { key: "all", label: "전체" },
       { key: "reels", label: "릴스" },
       { key: "cardnews", label: "카드뉴스" }
     ],
+
+    /* 정렬 옵션 */
+    sorts: [
+      { key: "recommended", label: "대표 추천순(상단 고정 우선)" },
+      { key: "views", label: "조회수 높은 순" },
+      { key: "latest", label: "최신 콘텐츠 순" }
+    ],
+
+    paidFilterLabel: "유료 광고 협업",
+    copyLabel: "현재 필터 URL 복사",
+    copiedLabel: "URL 복사됨",
+    resetLabel: "필터 초기화",
+
     note: "썸네일 · 조회수 · 게시물 링크와 콘텐츠 형식은 실제 콘텐츠 연동 후 표시됩니다.",
-    emptyNote: "해당 포맷의 콘텐츠는 연동 준비 중입니다.",
+    emptyNote: "선택한 조건에 해당하는 콘텐츠가 준비 중입니다.",
+
+    /* 상세 모달 성과 지표 — 순서와 표시 이름·단위를 여기서 관리합니다.
+       visibleMetrics 에서 key 를 빼면 그 지표는 모달에서 숨겨집니다. */
+    metricDefs: [
+      { key: "views", label: "조회수", unit: "회", compact: true },
+      { key: "reach", label: "도달 계정", unit: "명", compact: true },
+      { key: "likes", label: "좋아요", unit: "개", compact: true },
+      { key: "comments", label: "댓글", unit: "개", compact: true },
+      { key: "saves", label: "저장", unit: "개", compact: true },
+      { key: "shares", label: "공유", unit: "개", compact: true },
+      { key: "nonFollowerPct", label: "비팔로워 조회 비중", unit: "%", compact: false, percent: true }
+    ],
+    visibleMetrics: ["views", "reach", "likes", "comments", "saves", "shares", "nonFollowerPct"],
+
+    /* 상세 모달 상단 고정 안내 문구(모든 상세 값이 비어 있을 때) */
+    emptyDetailNote: "상세 성과 데이터 연동 예정",
+    emptyDetailDesc: "콘텐츠별 조회수·도달·저장 등 성과 지표가 정리되는 대로 업데이트됩니다.",
+
     /* type: "reels" | "cardnews" | "" (미지정)
-       collab: "paid" | "press" | ""
-       priority: 숫자가 클수록 먼저 노출 (내림차순)
-       thumb: "images/파일명.jpg" · views: "조회수 12.3만" 형태의 문자열 · link: 게시물 URL */
+       categories: 업종 카테고리 label 배열 (복수 지정 가능)
+       collab: "paid" | "press" | "" (확인된 경우에만 입력)
+       priority: 숫자가 클수록 먼저 노출 (대표 추천순)
+       thumb: "images/파일명.jpg" · link: 게시물 URL
+       publishedAt: "2026-11-07" · collectedAt: "2026.12.07"
+       objective: 캠페인 목적 · work: 제작 및 진행 내용
+       metrics: 확인된 성과만 숫자로 입력, 모르는 값은 null */
     items: [
-      { title: "알리익스프레스 팝업스토어", type: "", categories: ["팝업스토어", "브랜드 캠페인"], collab: "", priority: 11, thumb: "", views: "", link: "" },
-      { title: "T1 팝업스토어", type: "", categories: ["팝업스토어", "브랜드 캠페인"], collab: "", priority: 10, thumb: "", views: "", link: "" },
-      { title: "캐리비안 베이 × 먼작귀", type: "", categories: ["캐릭터 및 IP 컬래버레이션", "브랜드 캠페인"], collab: "", priority: 9, thumb: "", views: "", link: "" },
-      { title: "미니소 × 치이카와", type: "", categories: ["캐릭터 및 IP 컬래버레이션"], collab: "", priority: 8, thumb: "", views: "", link: "" },
-      { title: "데님 티어스 도산 팝업", type: "", categories: ["팝업스토어", "뷰티 및 패션"], collab: "", priority: 7, thumb: "", views: "", link: "" },
-      { title: "산리오 팝업스토어", type: "", categories: ["팝업스토어", "캐릭터 및 IP 컬래버레이션"], collab: "", priority: 6, thumb: "", views: "", link: "" },
-      { title: "스파오 × 나루토", type: "", categories: ["캐릭터 및 IP 컬래버레이션", "뷰티 및 패션"], collab: "", priority: 5, thumb: "", views: "", link: "" },
-      { title: "진격의 거인 팝업스토어", type: "", categories: ["팝업스토어", "캐릭터 및 IP 컬래버레이션"], collab: "", priority: 4, thumb: "", views: "", link: "" },
-      { title: "짱구 베이커리", type: "", categories: ["팝업스토어", "캐릭터 및 IP 컬래버레이션", "라이프스타일"], collab: "", priority: 3, thumb: "", views: "", link: "" },
-      { title: "카카오프렌즈 × 미키", type: "", categories: ["캐릭터 및 IP 컬래버레이션"], collab: "", priority: 2, thumb: "", views: "", link: "" },
-      { title: "팀홀튼", type: "", categories: ["브랜드 캠페인", "신제품 출시", "라이프스타일"], collab: "", priority: 1, thumb: "", views: "", link: "" }
+      {
+        title: "알리익스프레스 팝업스토어",
+        type: "",
+        categories: ["유통·테크"],
+        collab: "",
+        priority: 11,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "T1 팝업스토어",
+        type: "",
+        categories: ["게임·이스포츠"],
+        collab: "",
+        priority: 10,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "캐리비안 베이 × 먼작귀",
+        type: "",
+        categories: ["캐릭터·IP", "여행·레저"],
+        collab: "",
+        priority: 9,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "미니소 × 치이카와",
+        type: "",
+        categories: ["캐릭터·IP", "패션·라이프스타일"],
+        collab: "",
+        priority: 8,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "데님 티어스 도산 팝업",
+        type: "",
+        categories: ["뷰티·코스메틱", "패션·라이프스타일"],
+        collab: "",
+        priority: 7,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "산리오 팝업스토어",
+        type: "",
+        categories: ["캐릭터·IP"],
+        collab: "",
+        priority: 6,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "스파오 × 나루토",
+        type: "",
+        categories: ["패션·라이프스타일", "캐릭터·IP"],
+        collab: "",
+        priority: 5,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "진격의 거인 팝업스토어",
+        type: "",
+        categories: ["캐릭터·IP", "전시·문화"],
+        collab: "",
+        priority: 4,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "짱구 베이커리",
+        type: "",
+        categories: ["캐릭터·IP", "F&B"],
+        collab: "",
+        priority: 3,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "카카오프렌즈 × 미키",
+        type: "",
+        categories: ["캐릭터·IP"],
+        collab: "",
+        priority: 2,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      },
+      {
+        title: "팀홀튼",
+        type: "",
+        categories: ["F&B"],
+        collab: "",
+        priority: 1,
+        thumb: "",
+        link: "",
+        publishedAt: "",
+        collectedAt: "",
+        objective: "",
+        work: "",
+        metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
+      }
     ]
   },
 
-  /* ---------- 07. ADVERTISING SERVICE ---------- */
+  /* ---------- 08. ADVERTISING SERVICE ---------- */
   service: {
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
@@ -307,7 +512,7 @@ window.MEDIAKIT = {
     }
   },
 
-  /* ---------- 08. CONTACT ---------- */
+  /* ---------- 09. CONTACT ---------- */
   contact: {
     label: "CONTACT",
     kicker: "광고 협업 문의",

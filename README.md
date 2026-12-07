@@ -12,7 +12,7 @@
 | 파일 | 역할 |
 | --- | --- |
 | `index.html` | 레이아웃 · 스타일 · 차트(도넛/막대) · 카운트업 · 필터 · 스크롤 애니메이션 |
-| `data.js` | 모든 수치 · 기준일 · 타깃 데이터 · 브랜드 파트너 · 포트폴리오 · 광고 상품 · 연락처 |
+| `data.js` | 모든 수치 · 기준일 · 타깃 데이터 · 브랜드 파트너 · 포트폴리오(업종 카테고리·성과 지표) · 캠페인 사례 · 광고 상품 · 연락처 |
 | `images/` | 콘텐츠 썸네일 · 브랜드 로고 이미지 (추가 후 `data.js`에 경로 입력) |
 
 빌드 과정은 없습니다. 파일을 고치고 `main` 브랜치에 push하면 GitHub Pages가 그대로 서빙합니다.
@@ -48,25 +48,54 @@
 - 배열이 비어 있으면 `emptySlots` 개수의 로고 슬롯이 표시됩니다.
 
 ### 6. 콘텐츠 포트폴리오
-`portfolio.items` 배열을 수정합니다.
+`portfolio.categories` 의 업종 카테고리(`key` / `label`)를 추가·수정·삭제하면
+필터 버튼과 URL 파라미터(`?cat=key`)가 그대로 따라갑니다.
+
+`portfolio.items` 배열의 항목:
 
 ```js
 {
   title: "콘텐츠 제목",
-  type: "reels",              // "reels" | "cardnews" | "" (미지정)
-  categories: ["팝업스토어"],  // 아래 7개 분야 중 선택
-  collab: "paid",             // "paid" | "press" | ""
-  priority: 10,               // 클수록 먼저 노출
-  thumb: "images/xx.jpg",     // 썸네일 (없으면 대기 상태 표시)
-  views: "조회수 12.3만",      // 비워 두면 표시되지 않음
-  link: "https://www.instagram.com/p/..."  // 게시물 링크 (선택)
+  type: "reels",                 // "reels" | "cardnews" | "" (미지정)
+  categories: ["캐릭터·IP", "패션·라이프스타일"],  // 업종 카테고리 label, 복수 지정
+  collab: "paid",                // "paid"(유료 광고 협업) | "press"(일반 취재) | ""
+  priority: 10,                  // 대표 추천순 정렬 기준 (클수록 먼저)
+  thumb: "images/xx.jpg",       // 썸네일 (없으면 대기 상태 표시)
+  link: "https://www.instagram.com/p/...",  // 게시물 링크 (선택)
+  publishedAt: "2026-11-07",     // 최신 콘텐츠 순 정렬 기준
+  collectedAt: "2026.12.07",     // 성과 집계 기준일
+  objective: "캠페인 목적",
+  work: "콘텐츠 제작 및 진행 내용",
+  metrics: { views: null, reach: null, likes: null, comments: null, saves: null, shares: null, nonFollowerPct: null }
 }
 ```
 
-- 분야 태그 7개: 팝업스토어 · 브랜드 캠페인 · 전시 및 문화생활 · 캐릭터 및 IP 컬래버레이션 · 뷰티 및 패션 · 신제품 출시 · 라이프스타일
-- `type`이 비어 있는 항목은 "전체" 탭에만 나타납니다. 형식이 확정되면 `reels` 또는 `cardnews`를 넣어 주세요.
+- 업종 카테고리 8개: 캐릭터·IP · 패션·라이프스타일 · 뷰티·코스메틱 · F&B · 게임·이스포츠 · 전시·문화 · 여행·레저 · 유통·테크
+- `metrics`에 모르는 값은 `null`로 둡니다. 값이 없는 지표는 카드와 상세 모달에서 표시되지 않습니다.
+- `portfolio.visibleMetrics` 배열에서 key를 빼면 해당 성과 지표가 모달에서 숨겨집니다.
+- 상세 모달에 보이는 모든 값이 비어 있으면 "상세 성과 데이터 연동 예정" 안내가 표시됩니다.
+- 카드 클릭 시 상세 모달이 열리고, `link`가 있을 때만 인스타그램 게시물 이동 버튼이 나옵니다.
+- 업종·형식·유료 필터와 정렬 선택은 URL(`?cat=...&type=...&paid=1&sort=...`)에 자동 반영되며, 상단 **현재 필터 URL 복사** 버튼으로 광고주에게 그대로 보낼 수 있습니다.
 
-### 7. 광고 상품 · 문의
+### 7. 광고 캠페인 사례 (CAMPAIGN CASE STUDY)
+`caseStudies.enabled`가 `false`이면 섹션과 상단 메뉴가 화면에서 완전히 숨겨집니다.
+실제 성과가 준비되면 `true`로 바꾸고 `items`를 채우세요.
+
+```js
+{
+  brand: "브랜드명",
+  campaign: "캠페인명",
+  thumb: "images/case-01.jpg",
+  objective: "광고 캠페인 목적",
+  work: "콘텐츠 기획 및 진행 방식",
+  metrics: { views: null, reach: null, saves: null, shares: null },
+  other: "기타 주요 성과",
+  collectedAt: "2026.00.00",
+  link: "https://www.instagram.com/p/..."
+}
+```
+
+### 8. 광고 상품 · 문의
 `service.plans`, `service.extras`, `contact`에서 문구와 링크를 관리합니다.
 **광고 단가는 이 페이지에 표기하지 않습니다.** (`service.note` 문구로 별도 문의를 안내)
 
