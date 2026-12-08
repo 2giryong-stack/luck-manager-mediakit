@@ -2625,8 +2625,14 @@
 
   async function saveChannelPatch(patch, okMsg) {
     if (!S.channel) { toast('초기 데이터를 먼저 불러오세요.', 'error'); return false; }
+    /* 이 DB 에 없는 컬럼은 빼고 보냅니다.
+       Phase 1 마이그레이션 전 DB 에서도 단가표·섹션 공개 저장이 막히지 않게 합니다. */
+    var safe = {};
+    Object.keys(patch || {}).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(S.channel, k)) safe[k] = patch[k];
+    });
     try {
-      var row = await B.api.saveChannel(patch);
+      var row = await B.api.saveChannel(safe);
       S.channel = row;
       S.draft = clone(row);
       ensureDraftShape();
