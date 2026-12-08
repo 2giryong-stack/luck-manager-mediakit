@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261207ui4">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261208ui1">
 </head>
 <body>
 
@@ -548,17 +548,6 @@
     if (/팔로워/.test(s)) return '지속 구독하는 채널 규모';
     return 'Instagram Insights 집계 지표';
   }
-  /* 실제 집계값 사이의 비율만 진행 바로 표시합니다(추정·임의 수치 없음) */
-  function metricMeter(m, list) {
-    if (!m || !/조회/.test(m.label) || /누적/.test(m.label)) return null;
-    var cum = (list || []).filter(function (x) { return /누적/.test(x.label) && /조회/.test(x.label); })[0];
-    if (!cum || !(Number(m.value) > 0) || !(Number(cum.value) > 0)) return null;
-    if (String(m.unit || '') !== String(cum.unit || '')) return null;
-    var pct = Number(m.value) / Number(cum.value) * 100;
-    if (!isFinite(pct) || pct <= 0 || pct > 100) return null;
-    return { pct: Math.round(pct * 10) / 10, label: '6개월 누적 대비' };
-  }
-
   /* 섹션 번호 — 비공개 섹션(케이스 스터디 포함)은 번호에서도 빠집니다 */
   var NUM = (function () {
     var s = D.sections || {};
@@ -648,17 +637,12 @@
       : (m.approx ? '<span class="m-approx">약</span>' : '') +
         '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
         '<span class="m-unit' + (/^[KMB]\+$/i.test(String(m.unit || '')) ? ' m-unit--compact' : '') + '">' + esc(m.unit) + '</span>';
-    var meter = metricMeter(m, P.metrics);
-    var meterHtml = meter
-      ? '<div class="m-meter"><div class="m-meter-track"><span class="m-meter-fill" style="--w:' + meter.pct + '%"></span></div>' +
-        '<p class="m-meter-label"><span>' + esc(meter.label) + '</span><b>' + fmt(meter.pct, meter.pct % 1 ? 1 : 0) + '%</b></p></div>'
-      : '';
     return '<article class="metric' + (primary ? ' metric--primary' : ' metric--sub') + '">' +
       '<div class="m-top"><span class="m-icon">' + icon(metricIcon(m.label)) + '</span>' +
         '<p class="m-label">' + esc(m.label) + '</p></div>' +
       '<p class="m-value">' + valueHtml + '</p>' +
       '<p class="m-meaning">' + esc(metricMeaning(m.label)) + '</p>' +
-      meterHtml + badge +
+      badge +
       '<p class="m-date">' + icon('calendar') + esc(m.note || ('기준일 ' + D.meta.asOf)) + '</p>' +
       '</article>';
   }).join('');
