@@ -1,3 +1,4 @@
 .tmp/
 sync-report.json
 node_modules/
+.tmpcheck/

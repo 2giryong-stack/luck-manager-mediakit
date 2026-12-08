@@ -494,52 +494,79 @@ window.MEDIAKIT = {
     items: []
   },
 
-  /* ---------- 08. CONTENT PERFORMANCE ---------- */
+  /* ---------- 08. CONTENT PERFORMANCE ----------
+     세일즈 개편(rev 2) — 도넛 차트/포맷별 성과 카드를 KPI 3개 + 누적 비율 바로 통합하고,
+     포맷 소개 카드(카드뉴스 → 릴스)에 실제 공개 포트폴리오 레퍼런스를 붙입니다.
+     · views: 콘텐츠 성과 수치 (합산·릴스·카드뉴스). share 는 비율 바 %.
+     · formats[].reference: 붙일 포트폴리오 항목 id(슬러그). 비우면 공개 포트폴리오에서
+       해당 포맷 조회수 1위 항목을 자동으로 골라 붙습니다.
+     rev: 콘텐츠 성과 영역 버전. DB(content_data)의 rev 가 다르면 이 기본값을 먼저 보여 줍니다. */
   content: {
+    rev: 2,
     label: "CONTENT PERFORMANCE",
     kicker: "콘텐츠 경쟁력",
-    title: "오픈 전부터 현장까지, 캠페인 단계별 콘텐츠 홍보",
-    sub: "오픈 전 카드뉴스, 현장 릴스. 캠페인 단계에 맞춰 두 포맷을 운영합니다.",
+    title: "오픈 전 홍보부터 현장 확산까지",
+    sub: "캠페인 단계에 최적화된 콘텐츠로 브랜드 인지도와 방문 수요를 높입니다.",
     views: {
-      /* 집계 기간이 확정되면 아래 period에 입력하세요. 비어 있으면 화면에 표시되지 않습니다. */
+      /* 집계 기간이 확정되면 아래 period에 입력하세요. 비어 있으면 기준일(as_of)을 표시합니다. */
       period: "",
-      totalLabel: "합계",
+      totalLabel: "콘텐츠 합산 조회수",
       totalDisplay: "약 250만 회",
+      note: "Instagram Insights",
       items: [
-        { key: "reels", label: "릴스", value: 150, share: 60, display: "약 150만 회" },
-        { key: "cardnews", label: "카드뉴스", value: 100, share: 40, display: "약 100만 회" }
+        { key: "reels", label: "릴스 조회수", shortLabel: "릴스", value: 150, share: 60, display: "약 150만 회" },
+        { key: "cardnews", label: "카드뉴스 조회수", shortLabel: "카드뉴스", value: 100, share: 40, display: "약 100만 회" }
       ]
     },
+    /* 표시 순서: 카드뉴스 → 릴스 */
     formats: [
-      {
-        key: "reels",
-        en: "REELS",
-        ko: "현장 경험을 전달하는 숏폼 콘텐츠",
-        ratio: "9:16",
-        bullets: [
-          "현장을 직접 방문해 촬영·편집까지 진행",
-          "9:16 세로형 숏폼 포맷",
-          "공간·체험·분위기를 담은 현장감 중심 구성",
-          "저장과 공유를 유도하는 첫 장면 설계"
-        ],
-        image: "",
-        imageAlt: "릴스 콘텐츠 이미지"
-      },
       {
         key: "cardnews",
         en: "CARD NEWS",
-        ko: "브랜드 소식을 전달하는 정보형 콘텐츠",
+        phase: "PHASE 01 · 사전 홍보",
+        ko: "오픈 전 기대감 및 방문 수요 형성",
         ratio: "4:5",
         bullets: [
-          "4:5 카드뉴스 포맷",
-          "브랜드·팝업 정보를 한눈에 정리",
-          "오픈 일정·위치·혜택 등 핵심 정보 전달",
-          "피드와 스토리에 동시 노출"
+          "일정·장소·굿즈·혜택 등 핵심 정보 전달",
+          "저장 및 공유를 통한 사전 홍보",
+          "브랜드 및 팝업스토어 정보 전달"
         ],
+        effect: "브랜드 인지도 확보 · 방문 계획 유도",
         image: "",
-        imageAlt: "카드뉴스 콘텐츠 이미지"
+        imageAlt: "카드뉴스 콘텐츠 이미지",
+        reference: ""
+      },
+      {
+        key: "reels",
+        en: "REELS",
+        phase: "PHASE 02 · 현장 홍보",
+        ko: "현장 경험 전달 및 방문 욕구 자극",
+        ratio: "9:16",
+        bullets: [
+          "직접 방문 촬영 및 숏폼 콘텐츠 제작",
+          "공간·체험·상품의 생생한 전달",
+          "첫 장면부터 관심을 유도하는 콘텐츠 구성"
+        ],
+        effect: "신규 고객 도달 · 방문 욕구 자극",
+        image: "",
+        imageAlt: "릴스 콘텐츠 이미지",
+        reference: ""
       }
-    ]
+    ],
+    flow: {
+      title: "캠페인 단계별 통합 홍보",
+      steps: [
+        { key: "pre", label: "오픈 전", desc: "카드뉴스를 통한 사전 홍보" },
+        { key: "open", label: "오픈 시점", desc: "현장 릴스를 통한 콘텐츠 확산" },
+        { key: "run", label: "운영 기간", desc: "스토리 및 추가 노출" }
+      ]
+    },
+    cta: {
+      title: "사전 홍보와 현장 홍보를 한 번에",
+      desc: "캠페인 목적에 맞는 통합 광고 패키지를 확인해 보세요.",
+      label: "광고 패키지 보기",
+      href: "#service"
+    }
   },
 
   /* ---------- 09. ADVERTISING SERVICE ----------
