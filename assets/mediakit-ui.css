@@ -832,8 +832,8 @@ a.info-value:hover{color:#93C5FD}
   .cta-bar a{height:54px;font-size:12px}
   .inq-actions .btn{width:100%}
   /* 06 콘텐츠 성과 — 모바일 */
-  .cp-kpis{grid-template-columns:1fr;gap:10px}
-  .cp-kpi--total{grid-column:span 1}
+  .cp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cp-kpi--total{grid-column:1/-1}
   .cp-kpi{padding:14px 16px 13px}
   .cp-bar{padding:13px 16px 12px}
   .cp-ref{gap:12px}
@@ -841,11 +841,12 @@ a.info-value:hover{color:#93C5FD}
   .cp-ref-title{font-size:12.5px;-webkit-line-clamp:2}
   .cp-stat{padding:7px 7px}
   .cp-stat b{font-size:11.5px}
-  .cp-steps{gap:5px}
-  .cp-step{padding:10px 9px}
+  .cp-steps{gap:4px}
+  .cp-step{padding:10px 8px;gap:4px}
+  .cp-step-ico{width:26px;height:26px}
   .cp-step-label{font-size:11px}
-  .cp-step-desc{font-size:10px}
-  .cp-step-arrow svg{width:14px;height:14px}
+  .cp-step-desc{font-size:9.5px;line-height:1.45}
+  .cp-step-arrow svg{width:12px;height:12px}
   .cp-cta-btn{width:100%}
 }
 @media (max-width:420px){
