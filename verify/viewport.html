@@ -16,15 +16,20 @@
   var sel = p.get('sel') || 'service', off = Number(p.get('off') || 0);
   var f = document.getElementById('f');
   f.width = w; f.height = h;
-  f.onload = function () {
+  var scrollToSel = function () {
     try {
       var win = f.contentWindow, d = win.document;
       var el = d.getElementById(sel);
       if (el) win.scrollTo(0, el.getBoundingClientRect().top + win.scrollY + off);
-      d.documentElement.classList.add('verify-ready');
-      win.document.querySelectorAll('.reveal').forEach(function (n) { n.classList.add('in'); });
+      d.querySelectorAll('.reveal').forEach(function (n) { n.classList.add('in'); });
     } catch (e) { document.title = 'ERR ' + e.message; }
   };
+  var ticks = 0;
+  var timer = setInterval(function () {
+    scrollToSel();
+    if (++ticks > 14) clearInterval(timer);
+  }, 450);
+  f.onload = scrollToSel;
   f.src = '../index.html?verify=1#' + sel;
 })();
 </script>
