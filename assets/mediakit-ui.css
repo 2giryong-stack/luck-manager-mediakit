@@ -256,9 +256,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .pf-card:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 @keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .pf-cover{position:relative;flex:0 0 auto;aspect-ratio:4/5;background:var(--bg-2);border-bottom:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:14px}
-.pf-cover--reels{aspect-ratio:9/16}
-.pf-cover--empty{aspect-ratio:16/10;background:linear-gradient(180deg,#F8FAFC 0%,#F1F5F9 100%)}
-.pf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pf-cover--empty{background:linear-gradient(180deg,#F8FAFC 0%,#F1F5F9 100%)}
+.pf-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
 .pf-cover .pf-idx{position:relative;font-size:clamp(26px,2.8vw,34px);font-weight:800;letter-spacing:-.06em;line-height:1;color:#CBD5E1;font-variant-numeric:tabular-nums}
 .pf-cover .pf-ph{position:relative;font-size:8.5px;font-weight:700;letter-spacing:.18em;color:var(--ink-4);text-transform:uppercase;line-height:1.6}
 .pf-type{position:absolute;left:10px;top:10px;font-size:8.5px;font-weight:800;letter-spacing:.1em;color:var(--ink-2);border-radius:5px;padding:3px 6px;background:rgba(255,255,255,.92);border:1px solid var(--line);z-index:2}
