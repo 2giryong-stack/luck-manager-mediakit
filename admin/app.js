@@ -1429,6 +1429,52 @@
     return false;
   }
 
+  /* 프리미엄 선택형 옵션 편집 — 공개 카드·견적 계산기에 그대로 반영됩니다. */
+  function premiumEditor(base, p) {
+    if (!p || !p.premium || !Array.isArray(p.premium.types) || !p.premium.types.length) return '';
+    var pm = p.premium;
+    var html = '<div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--line-strong)">' +
+      '<div class="card-head" style="margin-bottom:10px"><h4>프리미엄 선택형 옵션 · TYPE A / TYPE B</h4>' +
+        '<span class="card-sub">공개 카드와 견적 계산기에 그대로 반영됩니다</span></div>' +
+      '<div class="form-row form-row--3">' +
+        f('개별 구매 기준가 (원)', nf(base + '.listPrice', p.listPrice)) +
+        f('절감 금액 (원)', nf(base + '.saveAmount', p.saveAmount)) +
+        f('할인율 (%)', nf(base + '.discountRate', p.discountRate)) +
+      '</div>' +
+      '<div class="form-row">' +
+        f('공통 범위 제목', tf(base + '.premium.commonTitle', pm.commonTitle, '공통 제공 범위')) +
+        f('옵션 선택 제목', tf(base + '.premium.typesTitle', pm.typesTitle, '맞춤형 홍보 옵션 · 택 1')) +
+      '</div>' +
+      f('옵션 안내 문구', af(base + '.premium.typesNote', pm.typesNote, 2), '자동 DM을 빼는 방식이 아니라 목적에 맞게 고르는 구조임을 적어 두세요.') +
+      '<div class="form-row">' +
+        f('가격 안내 문구', tf(base + '.premium.priceNote', pm.priceNote)) +
+        f('기준가 설명 제목', tf(base + '.premium.breakdownTitle', pm.breakdownTitle, '개별 구매 기준')) +
+      '</div>' +
+      f('기준가 계산 설명', af(base + '.premium.breakdown', pm.breakdown, 2), '공개 옵션 단가와 일치하게 적어 두세요.');
+
+    pm.types.forEach(function (t, ti) {
+      var b = base + '.premium.types.' + ti;
+      html += '<div class="plan-card" style="margin:10px 0 0;background:var(--bg)">' +
+        '<div class="card-head" style="margin-bottom:8px"><h4>' + esc((t.tier || 'TYPE') + ' · ' + (t.name || '유형')) + '</h4>' +
+          (t.isDefault ? '<span class="chip chip--paid">기본 선택</span>' : '') + '</div>' +
+        '<div class="form-row form-row--3">' +
+          f('표기', tf(b + '.tier', t.tier, 'TYPE A')) +
+          f('유형 이름', tf(b + '.name', t.name)) +
+          f('한 줄 요약', tf(b + '.tagline', t.tagline)) +
+        '</div>' +
+        f('설명', af(b + '.desc', t.desc, 2)) +
+        '<div class="form-row">' +
+          f('추천 캠페인', tf(b + '.fit', t.fit)) +
+          f('개별 구매 기준가 (원)', nf(b + '.listPrice', t.listPrice)) +
+        '</div>' +
+        f('포함 항목 (줄바꿈으로 구분)', af(b + '.bulletsText', (t.bullets || []).join('\n'), 3)) +
+        f('미포함 항목 (줄바꿈으로 구분)', af(b + '.excludesText', (t.excludes || []).join('\n'), 2)) +
+        '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
   function viewPlans() {
     if (S.setupIssue) return pageHead('광고 상품 관리') + setupCard();
     if (!S.channel) return pageHead('광고 상품 관리') + emptyChannel();
@@ -1444,7 +1490,7 @@
     if (serviceOutdated()) {
       html += '<div class="alert alert--warn" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px">' +
         '<span style="flex:1;min-width:240px"><b>기본 단가표와 달라 새 단가표로 맞출 수 있습니다.</b><br>' +
-        '상품 4종(10만·20만·25만·50만)과 추가 옵션 8종으로 한 번에 바꿉니다. 최신화 전에는 공개 페이지가 data.js 최신 단가표를 보여 줍니다.</span>' +
+        '상품 4종(10만·20만·25만·48만)과 추가 옵션 8종으로 한 번에 바꿉니다. 최신화 전에는 공개 페이지가 data.js 최신 단가표를 보여 줍니다.</span>' +
         '<button class="btn btn--xs btn--solid" type="button" data-act="service-reset">기본 상품·단가표 최신화</button>' +
         '</div>';
     }
@@ -1481,6 +1527,7 @@
           f('강조 문구', tf(base + '.highlight', p.highlight, '스토리 홍보 1회 기본 포함 (50,000원 상당)')) +
         '</div>' +
         f('포함 내용 (줄바꿈으로 구분)', af(base + '.includesText', (p.includes || p.bullets || []).join('\n'), 4)) +
+        premiumEditor(base, p) +
         '<div style="display:flex;gap:18px;flex-wrap:wrap;padding-top:2px">' +
           '<label class="check"><input type="checkbox" data-path="' + base + '.recommended"' + (p.recommended ? ' checked' : '') + '> 대표 추천 상품</label>' +
           '<label class="check"><input type="checkbox" data-path="' + base + '.is_public"' + (on ? ' checked' : '') + '> 공개</label>' +
@@ -1566,6 +1613,30 @@
       '<span class="f-label" style="padding-top:2px">' + esc(label) + '</span>' +
       '<div style="font-size:13px;line-height:1.7;word-break:break-word">' + (html || '—') + '</div></div>';
   }
+  /* 문의에 담긴 프리미엄 유형 — 접수 폼이 넣은 selected_options/selected_plan 에서 읽어냅니다. */
+  function premiumTypeOf(row) {
+    if (!row) return '';
+    var opts = Array.isArray(row.selected_options) ? row.selected_options : [];
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i] && opts[i].id === 'premium-type') {
+        return String(opts[i].period || opts[i].title || '').trim();
+      }
+    }
+    var plan = String(row.selected_plan || '');
+    if (plan.indexOf('프리미엄') >= 0) {
+      if (plan.indexOf('고객 전환형') >= 0) return '고객 전환형 (TYPE A)';
+      if (plan.indexOf('지속 노출형') >= 0) return '지속 노출형 (TYPE B)';
+      return '프리미엄 패키지';
+    }
+    return '';
+  }
+  function premiumScopeOf(row) {
+    var opts = (row && Array.isArray(row.selected_options)) ? row.selected_options : [];
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i] && opts[i].id === 'premium-scope') return String(opts[i].period || '').trim();
+    }
+    return '';
+  }
   function viewInquiries() {
     var rows = inqRowsSorted();
     var html = pageHead('문의 관리',
@@ -1593,6 +1664,9 @@
       stat('협의 중', fmt(rows.filter(function (r) { return r.status === 'in_progress'; }).length), '') +
       stat('계약 완료', fmt(rows.filter(function (r) { return r.status === 'contracted'; }).length), '') +
       stat('종료', fmt(rows.filter(function (r) { return r.status === 'closed'; }).length), '') +
+      stat('프리미엄 문의', fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE A') >= 0; }).length) +
+        ' / ' + fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE B') >= 0; }).length),
+        '고객 전환형 / 지속 노출형') +
       '</div>';
 
     html += '<div class="card"><div class="card-head"><h2>접수된 문의</h2><span class="card-sub">최신순 ' + rows.length + '건</span></div>' +
@@ -1605,7 +1679,8 @@
           '<td><b>' + esc(r.company_name || '') + '</b>' +
             '<div style="font-size:11.5px;color:var(--ink-3);margin-top:2px">' + esc(r.contact_name || '') + '</div></td>' +
           '<td style="word-break:break-all">' + esc(r.contact_info || '') + '</td>' +
-          '<td>' + esc(r.selected_plan || '—') + '</td>' +
+          '<td>' + esc(r.selected_plan || '—') +
+            (premiumTypeOf(r) ? '<div class="chip chip--paid" style="margin-top:4px">' + esc(premiumTypeOf(r)) + '</div>' : '') + '</td>' +
           '<td style="white-space:nowrap">' + esc(r.estimated_total || '—') + '</td>' +
           '<td><select class="inq-sel" data-inq-status data-id="' + esc(r.id) + '">' + inqStatusOptions(r.status || 'new') + '</select></td>' +
           '<td><button class="btn btn--xs" type="button" data-act="inq-open" data-id="' + esc(r.id) + '">상세</button></td>' +
@@ -1632,6 +1707,8 @@
       inqDetailRow('담당자', esc(row.contact_name || '')) +
       inqDetailRow('연락처', esc(row.contact_info || '')) +
       inqDetailRow('희망 상품', esc(row.selected_plan || '')) +
+      (premiumTypeOf(row) ? inqDetailRow('프리미엄 유형', '<b>' + esc(premiumTypeOf(row)) + '</b>' +
+        (premiumScopeOf(row) ? '<div style="color:var(--ink-3);margin-top:3px">포함 : ' + esc(premiumScopeOf(row)) + '</div>' : '')) : '') +
       inqDetailRow('선택 옵션', optHtml) +
       inqDetailRow('예상 견적', esc(row.estimated_total || '')) +
       inqDetailRow('희망 일정', esc(row.preferred_schedule || '')) +
@@ -2566,6 +2643,13 @@
       if (p.bulletsText != null) { p.bullets = splitLines(p.bulletsText); delete p.bulletsText; }
       if (p.includesText != null) { p.includes = splitLines(p.includesText); delete p.includesText; }
       if (typeof p.price === 'string') p.price = p.price === '' ? null : Number(p.price);
+      if (p.premium && Array.isArray(p.premium.types)) {
+        p.premium.types.forEach(function (t) {
+          if (t.bulletsText != null) { t.bullets = splitLines(t.bulletsText); delete t.bulletsText; }
+          if (t.excludesText != null) { t.excludes = splitLines(t.excludesText); delete t.excludesText; }
+          if (typeof t.listPrice === 'string') t.listPrice = t.listPrice === '' ? null : Number(t.listPrice);
+        });
+      }
     });
     if (d.service.options && d.service.options.length) {
       d.service.options.forEach(function (o) {
@@ -3104,7 +3188,7 @@
       case 'service-reset': {
         var baseSvc = clone((DEFAULTS && DEFAULTS.service) || null);
         if (!baseSvc || !baseSvc.plans) { toast('data.js 기본 단가표를 찾지 못했습니다.', 'error'); break; }
-        var okr = await confirmBox('기본 상품 4종(10만·20만·25만·50만)과 추가 옵션 8종의 <b>최신 단가표</b>로 바꿉니다.<br>지금 화면의 상품·옵션 내용은 이 기본값으로 대체됩니다.', '최신화');
+        var okr = await confirmBox('기본 상품 4종(10만·20만·25만·48만)과 추가 옵션 8종의 <b>최신 단가표</b>로 바꿉니다.<br>지금 화면의 상품·옵션 내용은 이 기본값으로 대체됩니다.', '최신화');
         if (!okr) break;
         var okr2 = await saveChannelPatch({ service: baseSvc }, '단가표를 최신화했습니다. 공개 페이지에 바로 반영됩니다.');
         if (okr2) renderView();

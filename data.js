@@ -18,6 +18,24 @@ window.MEDIAKIT = {
     source: "Instagram Insights"
   },
 
+  /* ---------- 섹션 공개 여부 (기본값) ----------
+     업종별 레퍼런스(portfolio)가 브랜드 제작 경험까지 함께 담고 있어
+     BRAND PARTNERS 섹션은 기본 비공개입니다. 공개하면 섹션 번호가 자동으로 당겨집니다.
+     /admin/ → 미디어킷 설정 → 섹션 공개에서 다시 켤 수 있습니다. */
+  sections: {
+    performance: true,
+    why: true,
+    audience: true,
+    partners: false,
+    portfolio: true,
+    cases: true,
+    content: true,
+    service: true,
+    agency: true,
+    process: true,
+    contact: true
+  },
+
   /* ---------- 01. HERO ---------- */
   hero: {
     followers: { label: "팔로워", display: "1만," },
@@ -530,7 +548,7 @@ window.MEDIAKIT = {
           공개 페이지는 이 기본값(최신 단가표)을 먼저 보여 줍니다.
           /admin/ → 광고 상품 관리 → "기본 상품·단가표 최신화" 로 DB 를 맞춥니다. */
   service: {
-    rev: 3,
+    rev: 4,
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
     title: "캠페인 목적에 따라 선택하는 광고 솔루션",
@@ -582,6 +600,9 @@ window.MEDIAKIT = {
         ko: "통합 홍보 패키지",
         price: 250000,
         priceNote: "",
+        /* 개별 구매 기준가 = 카드뉴스 100,000 + 릴스 200,000 (스토리 1회 포함) */
+        listPrice: 300000,
+        saveAmount: 50000,
         desc: "사전 홍보와 현장 콘텐츠를 하나의 캠페인으로 운영합니다.",
         fit: "오픈 전후로 단계적인 홍보를 진행하고 싶을 때",
         fitFor: [],
@@ -602,12 +623,19 @@ window.MEDIAKIT = {
         no: "04",
         en: "PREMIUM CAMPAIGN",
         ko: "프리미엄 홍보 패키지",
-        price: 500000,
+        price: 480000,
         priceNote: "",
-        desc: "콘텐츠 제작부터 지속적인 노출, 댓글 기반 자동 DM까지 결합한 집중 홍보 패키지입니다.",
-        fit: "브랜드 인지도 확대와 실질적인 방문·예약·구매 전환을 함께 유도하고 싶을 때",
+        /* 개별 구매 기준가 — 공개 옵션 단가로 그대로 계산됩니다.
+           100,000(카드뉴스) + 200,000(현장 릴스 · 스토리 1회 포함) + 50,000(스토리 1회)
+           + TYPE A 250,000(자동 DM 50,000 + 상단 고정 14일 200,000)
+           = TYPE B 250,000(상단 고정 21일) → 두 유형 모두 600,000원 */
+        listPrice: 600000,
+        saveAmount: 120000,
+        discountRate: 20,
+        desc: "카드뉴스·현장 릴스에 스토리와 상단 노출을 더하고, 캠페인 목적에 맞는 홍보 방식을 하나 고르는 집중 패키지입니다.",
+        fit: "콘텐츠 제작과 노출을 한 번에 맡기고, 목적에 맞는 전환 설계까지 가져가고 싶을 때",
         fitFor: [],
-        highlight: "개별 상품 진행 대비 100,000원 절감",
+        highlight: "개별 구매 600,000원 대비 120,000원 절감 (20%)",
         recommended: false,
         tone: "premium",
         is_public: true,
@@ -615,11 +643,55 @@ window.MEDIAKIT = {
           "카드뉴스 업로드 1회",
           "현장 방문형 릴스 업로드 1회",
           "스토리 홍보 2회",
-          "댓글 기반 자동 DM 마케팅",
-          "게시물 상단 고정 14일",
           "캠페인 일정에 맞춘 단계별 집중 홍보",
-          "개별 상품 진행 대비 100,000원 절감"
-        ]
+          "캠페인 목적에 맞춘 홍보 옵션 1가지"
+        ],
+        /* 선택형 홍보 옵션 — 관리자에서 문구·기준가를 수정합니다. */
+        premium: {
+          commonTitle: "공통 제공 범위",
+          typesTitle: "맞춤형 홍보 옵션 · 택 1",
+          typesNote: "자동 DM을 빼거나 값을 깎는 방식이 아닙니다. 같은 금액에서 캠페인 목적에 맞는 홍보 방식을 고르는 것입니다.",
+          priceNote: "TYPE A · TYPE B 어느 쪽을 골라도 480,000원",
+          breakdownTitle: "개별 구매 기준",
+          breakdown: "카드뉴스 100,000 + 현장 릴스 200,000(스토리 1회 포함) + 스토리 1회 50,000 + 유형별 옵션 250,000",
+          types: [
+            {
+              id: "A",
+              tier: "TYPE A",
+              name: "고객 전환형",
+              isDefault: true,
+              tagline: "댓글 자동 DM + 상단 고정 14일",
+              desc: "콘텐츠를 본 소비자가 키워드 댓글을 남기면 자동 DM으로 예약·구매 링크를 보내고, 상단 고정으로 2주간 전환을 이끕니다.",
+              bullets: [
+                "댓글 기반 자동 DM 마케팅",
+                "게시물 상단 고정 14일"
+              ],
+              excludes: [],
+              fit: "방문·예약·구매 등 고객 행동 전환을 유도하고 싶은 캠페인",
+              listPrice: 600000,
+              saveAmount: 120000,
+              discountRate: 20
+            },
+            {
+              id: "B",
+              tier: "TYPE B",
+              name: "지속 노출형",
+              isDefault: false,
+              tagline: "상단 고정 21일",
+              desc: "자동 DM 없이 게시물을 3주간 상단에 고정해, 콘텐츠가 오래 보이도록 합니다.",
+              bullets: [
+                "게시물 상단 고정 21일"
+              ],
+              excludes: [
+                "댓글 기반 자동 DM 마케팅"
+              ],
+              fit: "브랜드 인지도 확대 및 장기간 콘텐츠 노출을 원하는 캠페인",
+              listPrice: 600000,
+              saveAmount: 120000,
+              discountRate: 20
+            }
+          ]
+        }
       }
     ],
     options: [
@@ -645,9 +717,12 @@ window.MEDIAKIT = {
         price: null,
         priceNote: "기간별",
         desc: "인스타그램 프로필 상단에 광고 콘텐츠를 고정하여 지속적인 노출 유도 (게시물 1개 기준)",
+        /* 21일은 프리미엄 TYPE B(지속 노출형)의 포함 범위와 같은 기간입니다.
+           7일 10만·14일 20만·30일 35만 사이에서 일당 단가가 늘어나지 않도록 산정했습니다. */
         periods: [
           { label: "7일", price: 100000 },
           { label: "14일", price: 200000 },
+          { label: "21일", price: 250000 },
           { label: "30일", price: 350000 }
         ],
         is_public: true
