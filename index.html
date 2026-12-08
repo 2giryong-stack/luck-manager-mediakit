@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261209cp3">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261209cp4">
 </head>
 <body>
 
@@ -393,11 +393,12 @@
     D.why = overlay(BASE.why, ch.why);
     D.audience = overlay(BASE.audience, ch.audience);
     /* 콘텐츠 성과 영역 버전 — DB content_data 의 rev 가 data.js 최신 rev 와 다르면(구버전이면)
-       data.js 최신 구성으로 보여 줍니다. 관리자 미리보기는 편집 중인 초안을 그대로 씁니다. */
+       data.js 최신 구성으로 보여 줍니다. 미리보기도 같은 기준을 씁니다(이 섹션은 문구·수치가
+       data.js 에서 관리되므로 미리보기와 공개 화면이 달라지지 않게 합니다). */
     var ct = isObj(ch.content_data) ? ch.content_data : null;
     var ctRev = ct && ct.rev != null ? String(ct.rev) : '';
     var baseCtRev = BASE.content && BASE.content.rev != null ? String(BASE.content.rev) : '';
-    if (ct && (res.source === 'preview' || !baseCtRev || ctRev === baseCtRev)) {
+    if (ct && (!baseCtRev || ctRev === baseCtRev)) {
       D.content = overlay(BASE.content, ct);
     } else {
       D.content = BASE.content;
