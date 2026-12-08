@@ -215,7 +215,7 @@ window.MEDIAKIT = {
   portfolio: {
     label: "INDUSTRY PORTFOLIO",
     kicker: "업종별 콘텐츠 레퍼런스",
-    title: "업종별 콘텐츠 제작 경험과 실제 성과",
+    title: "업종별 캠페인 레퍼런스와 실제 성과",
     sub: "업종 카테고리로 필터해 원하는 캠페인 레퍼런스를 확인하고, 필터 링크 그대로 광고주·대행사에 공유할 수 있습니다.",
 
     /* 업종 카테고리 — key 는 URL(?cat=key)에, label 은 화면과 콘텐츠에 씁니다.
