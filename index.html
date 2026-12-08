@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui5">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui6">
 </head>
 <body>
 
@@ -1301,11 +1301,9 @@
       var on = t.id === defaultType.id;
       var bullets = (t.bullets || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') +
         (t.excludes || []).map(function (b) { return '<li class="is-out">' + esc(b) + ' 미포함</li>'; }).join('');
-      var perSave = (t.listPrice && p.price && Number(t.listPrice) > Number(p.price)) ? Number(t.listPrice) - Number(p.price) : 0;
       return '<div class="ptype" data-ptype="' + esc(t.id) + '" role="tabpanel"' + (on ? '' : ' hidden') + '>' +
         (bullets ? '<ul class="ptype-list">' + bullets + '</ul>' : '') +
         (t.fit ? '<p class="ptype-fit"><span>추천</span>' + esc(t.fit) + '</p>' : '') +
-        (perSave ? '<p class="ptype-price">개별 ' + won(t.listPrice) + ' → ' + won(p.price) + ' · ' + won(perSave) + ' 절감</p>' : '') +
         '<button class="ptype-btn" type="button" data-premium-type="' + esc(t.id) + '">이 유형으로 견적 보기</button>' +
         '</div>';
     }).join('');
@@ -1324,7 +1322,6 @@
       '<div class="premium-switch" role="tablist" aria-label="프리미엄 홍보 옵션 유형">' + tabs + '</div>' +
       '<div class="premium-panels">' + panels + '</div>' +
       '<div class="premium-foot">' +
-        (pm.priceNote ? '<p class="premium-price-note">' + esc(pm.priceNote) + '</p>' : '') +
         (pm.typesNote ? '<p class="premium-note">' + esc(pm.typesNote) + '</p>' : '') +
       '</div>' +
       '</article>';

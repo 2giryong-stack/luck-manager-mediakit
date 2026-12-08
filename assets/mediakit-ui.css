@@ -422,11 +422,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .plan--premium .plan-fit-title{color:#CBD5E1}
 
 /* ---------- 08-1 프리미엄 선택형 패키지 (TYPE A / TYPE B 탭) ---------- */
-.plan--prem{padding:20px 18px 18px;gap:10px}
+.plan--prem{padding:18px 16px 16px;gap:9px}
 .plan-badge--ghost{background:rgba(255,255,255,.12);color:#E2E8F0}
 .premium-save{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:10.5px;color:#94A3B8}
 .premium-save s{color:#64748B}
 .premium-save b{font-weight:750;color:#C7D2FE;background:rgba(129,140,248,.16);border-radius:5px;padding:2px 6px}
+/* 카드 높이를 맞추기 위해 남는 공간은 카드 안쪽 여백으로 고르게 나눕니다. */
+.plans .plan{justify-content:space-between}
+.plans .plan .plan-fit{margin-top:0}
 .plan--prem .plan-title{min-height:0}
 .plan--prem .plan-desc{min-height:0;font-size:11px;line-height:1.55}
 .premium-common,.ptype{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:7px;min-width:0}
