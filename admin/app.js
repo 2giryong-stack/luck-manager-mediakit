@@ -1527,6 +1527,12 @@
           f('강조 문구', tf(base + '.highlight', p.highlight, '스토리 홍보 1회 기본 포함 (50,000원 상당)')) +
         '</div>' +
         f('포함 내용 (줄바꿈으로 구분)', af(base + '.includesText', (p.includes || p.bullets || []).join('\n'), 4)) +
+        (p.premium && Array.isArray(p.premium.types) && p.premium.types.length ? '' :
+          '<div class="form-row form-row--3">' +
+            f('개별 구매 기준가 (원)', nf(base + '.listPrice', p.listPrice), '할인 전 금액 · 비우면 절감 표기 없음') +
+            f('절감 금액 (원)', nf(base + '.saveAmount', p.saveAmount), '비우면 기준가−단가로 자동 계산') +
+            f('할인율 (%)', nf(base + '.discountRate', p.discountRate), '비우면 절감액÷기준가로 자동 계산') +
+          '</div>') +
         premiumEditor(base, p) +
         '<div style="display:flex;gap:18px;flex-wrap:wrap;padding-top:2px">' +
           '<label class="check"><input type="checkbox" data-path="' + base + '.recommended"' + (p.recommended ? ' checked' : '') + '> 대표 추천 상품</label>' +
@@ -2649,6 +2655,9 @@
       if (p.bulletsText != null) { p.bullets = splitLines(p.bulletsText); delete p.bulletsText; }
       if (p.includesText != null) { p.includes = splitLines(p.includesText); delete p.includesText; }
       if (typeof p.price === 'string') p.price = p.price === '' ? null : Number(p.price);
+      ['listPrice', 'saveAmount', 'discountRate'].forEach(function (k) {
+        if (typeof p[k] === 'string') p[k] = p[k] === '' ? null : Number(p[k]);
+      });
       if (p.premium && Array.isArray(p.premium.types)) {
         p.premium.types.forEach(function (t) {
           if (t.bulletsText != null) { t.bullets = splitLines(t.bulletsText); delete t.bulletsText; }

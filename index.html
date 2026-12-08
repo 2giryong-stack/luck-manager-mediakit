@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui4">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui5">
 </head>
 <body>
 
@@ -1283,15 +1283,26 @@
       ? '<p class="premium-save"><s>개별 구매 ' + won(listBase) + '</s><b>' + won(save) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b></p>'
       : '';
 
-    var typeHtml = types.map(function (t) {
+    /* 카드는 4열 한 줄 안에서 1~3번과 높이를 맞춰야 하므로,
+       공통 범위는 4줄로 줄이고(옵션 택 1 안내 줄은 제외) 선택한 유형만 탭으로 펼칩니다. */
+    var commonShort = common.filter(function (b) { return !/옵션\s*(1가지|택\s*1)/.test(String(b)); });
+    if (commonShort.length) common = commonShort;
+
+    var defaultType = types.filter(function (t) { return t.isDefault; })[0] || types[0] || { id: 'A' };
+
+    var tabs = types.map(function (t) {
+      var on = t.id === defaultType.id;
+      return '<button class="psw" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '"' +
+        ' data-ptab="' + esc(t.id) + '" tabindex="' + (on ? '0' : '-1') + '">' +
+        '<b>' + esc(t.tier || ('TYPE ' + t.id)) + '</b><em>' + esc(t.name || '') + '</em></button>';
+    }).join('');
+
+    var panels = types.map(function (t) {
+      var on = t.id === defaultType.id;
       var bullets = (t.bullets || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') +
         (t.excludes || []).map(function (b) { return '<li class="is-out">' + esc(b) + ' 미포함</li>'; }).join('');
       var perSave = (t.listPrice && p.price && Number(t.listPrice) > Number(p.price)) ? Number(t.listPrice) - Number(p.price) : 0;
-      return '<div class="ptype" data-ptype="' + esc(t.id) + '">' +
-        '<div class="ptype-head"><span class="ptype-tier">' + esc(t.tier || ('TYPE ' + t.id)) + '</span>' +
-          '<span class="ptype-name">' + esc(t.name || '') + '</span>' +
-          (t.isDefault ? '<span class="ptype-def">기본</span>' : '') + '</div>' +
-        (t.tagline ? '<p class="ptype-tag">' + esc(t.tagline) + '</p>' : '') +
+      return '<div class="ptype" data-ptype="' + esc(t.id) + '" role="tabpanel"' + (on ? '' : ' hidden') + '>' +
         (bullets ? '<ul class="ptype-list">' + bullets + '</ul>' : '') +
         (t.fit ? '<p class="ptype-fit"><span>추천</span>' + esc(t.fit) + '</p>' : '') +
         (perSave ? '<p class="ptype-price">개별 ' + won(t.listPrice) + ' → ' + won(p.price) + ' · ' + won(perSave) + ' 절감</p>' : '') +
@@ -1299,26 +1310,79 @@
         '</div>';
     }).join('');
 
-    return '<article class="plan plan--premium plan--wide">' +
-      '<div class="premium-lead">' +
-        '<div class="plan-head"><p class="plan-no">' + esc(p.no || String(i + 1).padStart(2, '0')) + '</p>' +
-          '<span class="plan-badge plan-badge--ghost">선택형 패키지</span></div>' +
-        '<div class="plan-title"><h3 class="plan-en">' + esc(p.en) + '</h3><p class="plan-ko">' + esc(p.ko) + '</p></div>' +
-        '<p class="plan-price">' + priceHtml + '</p>' + saveLine +
-        '<p class="plan-desc">' + esc(p.desc) + '</p>' +
-      '</div>' +
+    return '<article class="plan plan--premium plan--prem">' +
+      '<div class="plan-head"><p class="plan-no">' + esc(p.no || String(i + 1).padStart(2, '0')) + '</p>' +
+        '<span class="plan-badge plan-badge--ghost">선택형 패키지</span></div>' +
+      '<div class="plan-title"><h3 class="plan-en">' + esc(p.en) + '</h3><p class="plan-ko">' + esc(p.ko) + '</p></div>' +
+      '<p class="plan-price">' + priceHtml + '</p>' + saveLine +
+      '<p class="plan-desc">' + esc(p.desc) + '</p>' +
       '<div class="premium-common">' +
         '<p class="premium-label">' + esc(pm.commonTitle || '공통 제공 범위') + '</p>' +
         '<ul class="premium-list">' + common.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
       '</div>' +
-      typeHtml +
+      (pm.typesTitle ? '<p class="premium-label premium-label--type">' + esc(pm.typesTitle) + '</p>' : '') +
+      '<div class="premium-switch" role="tablist" aria-label="프리미엄 홍보 옵션 유형">' + tabs + '</div>' +
+      '<div class="premium-panels">' + panels + '</div>' +
       '<div class="premium-foot">' +
-        (pm.typesTitle ? '<p class="premium-label">' + esc(pm.typesTitle) + '</p>' : '') +
-        (pm.typesNote ? '<p class="premium-note">' + esc(pm.typesNote) + '</p>' : '') +
         (pm.priceNote ? '<p class="premium-price-note">' + esc(pm.priceNote) + '</p>' : '') +
-        (pm.breakdown ? '<p class="premium-breakdown">' + esc(pm.breakdownTitle || '개별 구매 기준') + ' ' + esc(pm.breakdown) + '</p>' : '') +
+        (pm.typesNote ? '<p class="premium-note">' + esc(pm.typesNote) + '</p>' : '') +
       '</div>' +
       '</article>';
+  }
+
+  /* TYPE A / TYPE B 탭 — 카드 안에서 선택 유형만 펼치고,
+     견적 계산기의 유형 선택도 같은 값으로 맞춥니다. */
+  function premiumTab(id) {
+    var card = document.querySelector('#plans .plan--prem');
+    if (!card) return;
+    Array.prototype.forEach.call(card.querySelectorAll('[data-ptab]'), function (b) {
+      var on = b.getAttribute('data-ptab') === id;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
+    });
+    Array.prototype.forEach.call(card.querySelectorAll('[data-ptype]'), function (pnl) {
+      pnl.hidden = pnl.getAttribute('data-ptype') !== id;
+    });
+    var radio = document.querySelector('input[name="estPremiumType"][value="' + id + '"]');
+    if (radio && !radio.checked) {
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var tab = e.target.closest ? e.target.closest('[data-ptab]') : null;
+    if (tab) premiumTab(tab.getAttribute('data-ptab'));
+  });
+  document.addEventListener('keydown', function (e) {
+    var tab = e.target.closest ? e.target.closest('[data-ptab]') : null;
+    if (!tab) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    var all = Array.prototype.slice.call(tab.parentNode.querySelectorAll('[data-ptab]'));
+    var at = all.indexOf(tab);
+    if (at < 0) return;
+    var next = all[(at + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+    e.preventDefault();
+    premiumTab(next.getAttribute('data-ptab'));
+    next.focus();
+  });
+
+  /* 상품 카드 강조 줄 — 개별 구매 기준가가 있으면 프리미엄 카드와 같은 형태로
+     "개별 구매 300,000원(취소선) · 50,000원 절감 · 17%" 를 보여 줍니다. */
+  function saveRate(listBase, save, explicit) {
+    if (explicit != null) return explicit;
+    if (!listBase || !save) return null;
+    return Math.round(Number(save) / Number(listBase) * 100);
+  }
+  function saveHighlight(p) {
+    var listBase = p.listPrice || null;
+    var save = p.saveAmount != null ? p.saveAmount : (listBase && p.price ? Number(listBase) - Number(p.price) : null);
+    if (listBase && save && Number(save) > 0) {
+      var rate = saveRate(listBase, save, p.discountRate);
+      return '<p class="plan-highlight plan-highlight--save"><s>개별 구매 ' + won(listBase) + '</s>' +
+        '<b>' + won(save) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b></p>';
+    }
+    return '<p class="plan-highlight' + (p.highlight ? '' : ' plan-highlight--none') + '"' + (p.highlight ? '' : ' aria-hidden="true"') + '>' +
+      esc(p.highlight || '·') + '</p>';
   }
 
   $('#plans').innerHTML = plans.map(function (p, i) {
@@ -1337,8 +1401,7 @@
       '<p class="plan-price">' + ((p.price === null || p.price === undefined || p.price === '')
         ? '<span class="plan-price--consult">' + esc(priceText(p)) + '</span>'
         : fmt(p.price, 0) + '<em>원</em>') + '</p>' +
-      '<p class="plan-highlight' + (p.highlight ? '' : ' plan-highlight--none') + '"' + (p.highlight ? '' : ' aria-hidden="true"') + '>' +
-        esc(p.highlight || '·') + '</p>' +
+      saveHighlight(p) +
       '<p class="plan-desc">' + esc(p.desc) + '</p>' +
       '<div class="plan-scope"><p class="plan-scope-label">제공 범위</p>' +
         (includes.length ? '<ul>' + includes.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' : '') +
@@ -1573,7 +1636,7 @@
       var saveBox = $('#estSave');
       if (saveBox) {
         if (saveAmt > 0) {
-          var rate = plan.discountRate != null ? plan.discountRate : Math.round(saveAmt / Number(listPrice) * 100);
+          var rate = saveRate(listPrice, saveAmt, plan.discountRate);
           saveBox.hidden = false;
           saveBox.innerHTML = '<s>개별 구매 ' + won(listPrice) + '</s><b>' + won(saveAmt) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b>';
         } else {
@@ -1608,6 +1671,7 @@
       var btn = e.target.closest ? e.target.closest('[data-premium-type]') : null;
       if (!btn || !premiumPlan) return;
       var tid = btn.getAttribute('data-premium-type');
+      premiumTab(tid);
       var planRadio = document.querySelector('input[name="estPlan"][value="' + premiumPlan.id + '"]');
       if (planRadio) planRadio.checked = true;
       var typeRadio = document.querySelector('input[name="estPremiumType"][value="' + tid + '"]');
