@@ -30,7 +30,7 @@
     if (++ticks > 14) clearInterval(timer);
   }, 450);
   f.onload = scrollToSel;
-  f.src = '../index.html?verify=1#' + sel;
+  f.src = '../index.html?verify=1&v=' + Date.now() + '#' + sel;
 })();
 </script>
 </body>
