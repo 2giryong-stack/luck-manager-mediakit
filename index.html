@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261208ui1">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui1">
 </head>
 <body>
 
@@ -133,18 +133,19 @@
   <section class="section" id="portfolio">
     <div class="wrap">
       <header class="sec-head reveal" id="pfHead"></header>
-      <p class="pf-legend reveal"><b>유료 광고</b> = 제작지원·광고 협업 콘텐츠 · <b>일반 취재</b> = 오가닉 취재 콘텐츠</p>
       <div class="pf-catbar reveal" id="pfCatBar" role="tablist" aria-label="업종 카테고리 필터"></div>
       <div class="pf-tools reveal">
         <div class="pf-filters" id="pfFilters" role="tablist" aria-label="콘텐츠 형식 필터"></div>
         <div class="pf-tools-r">
-          <button class="pf-toggle" id="pfPaid" type="button" aria-pressed="false"><span class="box"></span><span id="pfPaidLabel"></span></button>
           <label class="pf-sort" for="pfSort"><span>정렬</span><select id="pfSort"></select></label>
           <button class="pf-copy" id="pfCopy" type="button"></button>
           <p class="pf-count" id="pfCount"></p>
         </div>
       </div>
       <div class="pf-grid" id="pfGrid"></div>
+      <div class="pf-more-wrap" id="pfMoreWrap" hidden>
+        <button class="pf-load-more" id="pfMore" type="button" aria-controls="pfGrid"></button>
+      </div>
       <p class="pf-note-bar" id="pfNote"></p>
     </div>
   </section>
@@ -320,7 +321,7 @@
   </div>
 </div>
 
-<script src="data.js?v=20261207p1"></script>
+<script src="data.js?v=20261210p1"></script>
 <script src="assets/mediakit-live.js?v=20261210a"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <script>
@@ -865,9 +866,10 @@
   var countEl = $('#pfCount');
   var catBar = $('#pfCatBar');
   var typeBar = $('#pfFilters');
-  var paidBtn = $('#pfPaid');
   var sortSel = $('#pfSort');
   var copyBtn = $('#pfCopy');
+  var moreWrap = $('#pfMoreWrap');
+  var moreBtn = $('#pfMore');
   var modal = $('#pfModal');
   var pmBody = $('#pmBody');
   var modalCard = $('.modal-card', modal);
@@ -878,7 +880,8 @@
   (PF.categories || []).forEach(function (c) { catByKey[c.key] = c; catByLabel[c.label] = c; });
   PF.items.forEach(function (it) { if (!Array.isArray(it.categories)) it.categories = it.categories ? [it.categories] : []; });
 
-  var state = { cat: 'all', type: 'all', paid: false, sort: 'recommended', item: null };
+  var state = { cat: 'all', type: 'all', sort: 'recommended', item: null, limit: 12 };
+  var PAGE_SIZE = 12;
 
   function parseState() {
     var p = new URLSearchParams(window.location.search);
@@ -890,7 +893,6 @@
     }
     var type = p.get('type');
     if (type === 'reels' || type === 'cardnews') state.type = type;
-    if (p.get('paid') === '1') state.paid = true;
     var sort = p.get('sort');
     if ((PF.sorts || []).some(function (s) { return s.key === sort; })) state.sort = sort;
     var item = p.get('item');
@@ -901,7 +903,6 @@
     var p = new URLSearchParams();
     if (state.cat !== 'all') p.set('cat', state.cat);
     if (state.type !== 'all') p.set('type', state.type);
-    if (state.paid) p.set('paid', '1');
     if (state.sort !== 'recommended') p.set('sort', state.sort);
     if (state.item) p.set('item', state.item);
     return p.toString();
@@ -919,7 +920,6 @@
     var p = new URLSearchParams();
     if (state.cat !== 'all') p.set('cat', state.cat);
     if (state.type !== 'all') p.set('type', state.type);
-    if (state.paid) p.set('paid', '1');
     if (state.sort !== 'recommended') p.set('sort', state.sort);
     p.set('item', id);
     return window.location.origin + window.location.pathname + '?' + p.toString() + '#portfolio';
@@ -952,7 +952,6 @@
   }
   function matches(it) {
     if (state.type !== 'all' && it.type !== state.type) return false;
-    if (state.paid && it.collab !== 'paid') return false;
     if (state.cat !== 'all') {
       var label = catByKey[state.cat] ? catByKey[state.cat].label : '';
       if (it.categories.indexOf(label) === -1) return false;
@@ -962,7 +961,6 @@
 
   $('#pfHead').innerHTML = secHead(no('portfolio'), PF.label, PF.kicker, PF.title, PF.sub);
   $('#pfNote').textContent = PF.note;
-  $('#pfPaidLabel').textContent = PF.paidFilterLabel;
   copyBtn.innerHTML = copyIcon() + '<span id="pfCopyLabel">' + esc(PF.copyLabel) + '</span>';
 
   catBar.innerHTML = '<button class="pf-cat is-active" type="button" role="tab" aria-selected="true" data-cat="all">전체</button>' +
@@ -1013,11 +1011,26 @@
 
   function renderPF() {
     currentList = sortedList().filter(matches);
-    grid.innerHTML = currentList.length
-      ? currentList.map(cardHTML).join('')
+    var total = currentList.length;
+    var shown = Math.min(total, state.limit);
+    grid.innerHTML = total
+      ? currentList.slice(0, shown).map(cardHTML).join('')
       : '<div class="pf-empty"><p>' + esc(PF.emptyNote) + '</p>' +
           '<button class="pf-empty-btn" type="button" data-reset>' + esc(PF.resetLabel || '필터 초기화') + '</button></div>';
-    countEl.textContent = currentList.length ? '총 ' + currentList.length + '개 콘텐츠' : '';
+    var rest = total - shown;
+    countEl.textContent = total
+      ? '전체 ' + total + '개 콘텐츠' + (rest > 0 ? ' · ' + shown + '개 표시 중' : '')
+      : '';
+    if (moreWrap && moreBtn) {
+      moreWrap.hidden = rest <= 0;
+      if (rest > 0) {
+        moreBtn.textContent = '더 보기 (' + shown + ' / ' + total + ')';
+        moreBtn.setAttribute('aria-label', '남은 ' + rest + '개 콘텐츠 더 보기 (' + total + '개 중 ' + shown + '개 표시 중)');
+      } else {
+        moreBtn.textContent = '';
+        moreBtn.removeAttribute('aria-label');
+      }
+    }
     Array.prototype.forEach.call(catBar.children, function (btn) {
       var on = btn.getAttribute('data-cat') === state.cat;
       btn.classList.toggle('is-active', on);
@@ -1028,16 +1041,14 @@
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    paidBtn.classList.toggle('is-on', state.paid);
-    paidBtn.setAttribute('aria-pressed', state.paid ? 'true' : 'false');
     sortSel.value = state.sort;
   }
 
   function resetFilters() {
     state.cat = 'all';
     state.type = 'all';
-    state.paid = false;
     state.sort = 'recommended';
+    state.limit = PAGE_SIZE;
     renderPF();
     syncURL();
   }
@@ -1137,13 +1148,14 @@
   });
 
   function hasVisibleFilters() {
-    return state.cat !== 'all' || state.type !== 'all' || state.paid;
+    return state.cat !== 'all' || state.type !== 'all';
   }
 
   catBar.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-cat]');
     if (!btn) return;
     state.cat = btn.getAttribute('data-cat');
+    state.limit = PAGE_SIZE;
     renderPF();
     syncURL();
   });
@@ -1151,19 +1163,25 @@
     var btn = e.target.closest('[data-type]');
     if (!btn) return;
     state.type = btn.getAttribute('data-type');
-    renderPF();
-    syncURL();
-  });
-  paidBtn.addEventListener('click', function () {
-    state.paid = !state.paid;
+    state.limit = PAGE_SIZE;
     renderPF();
     syncURL();
   });
   sortSel.addEventListener('change', function () {
     state.sort = sortSel.value;
+    state.limit = PAGE_SIZE;
     renderPF();
     syncURL();
   });
+  if (moreBtn) {
+    moreBtn.addEventListener('click', function () {
+      var firstNew = state.limit;
+      state.limit += PAGE_SIZE;
+      renderPF();
+      var cards = grid.querySelectorAll('.pf-card');
+      if (moreWrap.hidden && cards[firstNew] && cards[firstNew].focus) cards[firstNew].focus();
+    });
+  }
 
   grid.addEventListener('click', function (e) {
     if (e.target.closest('[data-reset]')) { resetFilters(); return; }

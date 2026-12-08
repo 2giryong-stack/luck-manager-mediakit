@@ -245,12 +245,11 @@ window.MEDIAKIT = {
       { key: "latest", label: "최신 콘텐츠 순" }
     ],
 
-    paidFilterLabel: "유료 광고 협업",
     copyLabel: "현재 필터 URL 복사",
     copiedLabel: "URL 복사됨",
     resetLabel: "필터 초기화",
 
-    note: "썸네일 · 조회수 · 게시물 링크와 콘텐츠 형식은 실제 콘텐츠 연동 후 표시됩니다.",
+    note: "카드를 클릭하면 상세 성과와 인스타그램 게시물로 이동합니다.",
     emptyNote: "선택한 조건에 해당하는 콘텐츠가 준비 중입니다.",
 
     /* 상세 모달 성과 지표 — 순서와 표시 이름·단위를 여기서 관리합니다.
