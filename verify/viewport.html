@@ -23,7 +23,7 @@
       if (el) win.scrollTo(0, el.getBoundingClientRect().top + win.scrollY + off);
     } catch (e) { document.title = 'ERR ' + e.message; }
   };
-  f.src = '../index.html?verify=1#' + sel;
+  f.src = '../index.html?verify=1&t=' + Date.now() + '#' + sel;
 })();
 </script>
 </body>
