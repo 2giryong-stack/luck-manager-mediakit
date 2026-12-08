@@ -425,7 +425,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .plan--prem{padding:18px 16px 16px;gap:9px}
 .plan-badge--ghost{background:rgba(255,255,255,.12);color:#E2E8F0}
 .premium-save{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-size:10.5px;color:#94A3B8}
-.premium-save s{color:#64748B}
+.premium-save s{color:#94A3B8;text-decoration-thickness:1px}
 .premium-save b{font-weight:750;color:#C7D2FE;background:rgba(129,140,248,.16);border-radius:5px;padding:2px 6px}
 /* 카드 높이는 그리드에서 맞추고, 추천 문구는 카드 하단에 고정합니다. */
 .plan--prem .plan-title{min-height:0}
