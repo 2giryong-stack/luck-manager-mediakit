@@ -787,8 +787,10 @@
   }).join('');
   var periodTxt = V.period ? '집계 기간 ' + V.period : (D.meta.asOf ? '기준일 ' + D.meta.asOf : '');
 
+  var kpiCount = 1 + viewItems.length;
+
   $('#contentKpi').innerHTML =
-    '<div class="cp-kpis" style="--n:' + kpiCards.length + '">' + kpiCards + '</div>' +
+    '<div class="cp-kpis' + (kpiCount === 2 ? ' cp-kpis--2' : kpiCount === 1 ? ' cp-kpis--1' : '') + '">' + kpiCards + '</div>' +
     '<div class="cp-bar">' +
       '<div class="cp-track" role="img" aria-label="' +
         esc(viewItems.map(function (it) { return (it.shortLabel || it.label) + ' ' + (it.pct || 0) + '%'; }).join(', ')) + '">' + barSegs + '</div>' +
