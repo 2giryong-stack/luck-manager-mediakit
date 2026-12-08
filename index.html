@@ -1575,7 +1575,7 @@
         if (saveAmt > 0) {
           var rate = plan.discountRate != null ? plan.discountRate : Math.round(saveAmt / Number(listPrice) * 100);
           saveBox.hidden = false;
-          saveBox.innerHTML = '<s>개별 구매 ' + won(listPrice) + '</s><b>' + won(saveAmt) + '원 절감' + (rate ? ' (' + rate + '%)' : '') + '</b>';
+          saveBox.innerHTML = '<s>개별 구매 ' + won(listPrice) + '</s><b>' + won(saveAmt) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b>';
         } else {
           saveBox.hidden = true;
           saveBox.innerHTML = '';
