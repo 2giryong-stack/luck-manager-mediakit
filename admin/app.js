@@ -439,7 +439,7 @@
         '<button class="btn" type="button" data-act="go-synced">콘텐츠 수치 승인</button>' +
       '</div></div>';
 
-    html += '<div class="card"><div class="card-head"><h2>초기 데이터</h2></div>' + +
+    html += '<div class="card"><div class="card-head"><h2>초기 데이터</h2></div>' +
       '<p class="card-sub">현재 미디어킷(data.js)의 수치·타깃·콘텐츠 11건·광고 상품을 DB로 한 번에 넣습니다. 이미 채널 데이터가 있으면 덮어쓰기 전에 확인합니다.</p>' +
       '<div class="btn-row" style="margin-top:12px">' +
         '<button class="btn btn--accent" type="button" data-act="seed">초기 데이터 DB에 불러오기</button>' +
