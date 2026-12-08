@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ui9">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261211ui1">
 </head>
 <body>
 
@@ -133,6 +133,7 @@
   <section class="section" id="portfolio">
     <div class="wrap">
       <header class="sec-head reveal" id="pfHead"></header>
+      <p class="pf-period reveal" id="pfPeriod"></p>
       <div class="pf-catbar reveal" id="pfCatBar" role="tablist" aria-label="업종 카테고리 필터"></div>
       <div class="pf-tools reveal">
         <div class="pf-filters" id="pfFilters" role="tablist" aria-label="콘텐츠 형식 필터"></div>
@@ -145,6 +146,7 @@
       <div class="pf-grid" id="pfGrid"></div>
       <div class="pf-more-wrap" id="pfMoreWrap" hidden>
         <button class="pf-load-more" id="pfMore" type="button" aria-controls="pfGrid"></button>
+        <button class="pf-load-more pf-load-more--less" id="pfLess" type="button" aria-controls="pfGrid" hidden></button>
       </div>
       <p class="pf-note-bar" id="pfNote"></p>
     </div>
@@ -871,6 +873,8 @@
   var copyBtn = $('#pfCopy');
   var moreWrap = $('#pfMoreWrap');
   var moreBtn = $('#pfMore');
+  var lessBtn = $('#pfLess');
+  var periodEl = $('#pfPeriod');
   var modal = $('#pfModal');
   var pmBody = $('#pmBody');
   var modalCard = $('.modal-card', modal);
@@ -977,6 +981,19 @@
     return '<option value="' + esc(s.key) + '">' + esc(s.label) + '</option>';
   }).join('');
 
+  /* 수집·선별 기간 표기 — 실제 공개 콘텐츠의 발행일 최소~최대에서 자동 계산 */
+  function periodLabel() {
+    var dates = PF.items.map(function (it) { return it.publishedAt || ''; })
+      .filter(function (d) { return typeof d === 'string' && d.length >= 7; }).sort();
+    if (!dates.length) return '';
+    var a = dates[0].slice(0, 7).replace('-', '.');
+    var b = dates[dates.length - 1].slice(0, 7).replace('-', '.');
+    return '<span class="pf-period-k">수집·선별 기간</span><b>' + esc(a) +
+      (a === b ? '</b>' : ' ~ ' + esc(b) + '</b>') +
+      '<span class="pf-period-n">총 ' + PF.items.length + '건 선별</span>';
+  }
+  if (periodEl) periodEl.innerHTML = periodLabel();
+
   function cardHTML(it, i) {
     var typeLabel = it.type === 'reels' ? 'REELS' : it.type === 'cardnews' ? 'CARD NEWS' : '';
     var cover = it.thumb
@@ -1023,13 +1040,25 @@
       ? '전체 ' + total + '개 콘텐츠' + (rest > 0 ? ' · ' + shown + '개 표시 중' : '')
       : '';
     if (moreWrap && moreBtn) {
-      moreWrap.hidden = rest <= 0;
+      var expanded = shown > PAGE_SIZE;
+      moreWrap.hidden = !(rest > 0 || expanded);
       if (rest > 0) {
         moreBtn.textContent = '더 보기 (' + shown + ' / ' + total + ')';
         moreBtn.setAttribute('aria-label', '남은 ' + rest + '개 콘텐츠 더 보기 (' + total + '개 중 ' + shown + '개 표시 중)');
       } else {
         moreBtn.textContent = '';
         moreBtn.removeAttribute('aria-label');
+      }
+      moreBtn.hidden = rest <= 0;
+      if (lessBtn) {
+        lessBtn.hidden = !expanded;
+        if (expanded) {
+          lessBtn.textContent = '접기 (' + PAGE_SIZE + '개만 보기)';
+          lessBtn.setAttribute('aria-label', '펼친 콘텐츠를 처음 ' + PAGE_SIZE + '개만 보이도록 접기');
+        } else {
+          lessBtn.textContent = '';
+          lessBtn.removeAttribute('aria-label');
+        }
       }
     }
     Array.prototype.forEach.call(catBar.children, function (btn) {
@@ -1181,6 +1210,18 @@
       renderPF();
       var cards = grid.querySelectorAll('.pf-card');
       if (moreWrap.hidden && cards[firstNew] && cards[firstNew].focus) cards[firstNew].focus();
+    });
+  }
+  if (lessBtn) {
+    lessBtn.addEventListener('click', function () {
+      if (state.limit <= PAGE_SIZE) return;
+      state.limit = PAGE_SIZE;
+      renderPF();
+      var head = $('#pfHead');
+      if (head && head.scrollIntoView) {
+        head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      if (moreBtn && !moreBtn.hidden) moreBtn.focus({ preventScroll: true });
     });
   }
 
