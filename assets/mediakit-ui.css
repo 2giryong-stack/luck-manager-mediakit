@@ -37,6 +37,9 @@
 }
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:84px}
+/* 진입 직후(데이터 렌더 전)에는 화면이 최상단에 고정되어야 하므로 부드러운 스크롤을 끕니다.
+   index.html head 의 인라인 스크립트가 해시 없는 진입에서만 이 클래스를 붙입니다. */
+html.mk-at-top{scroll-behavior:auto}
 body{
   margin:0;background:var(--white);color:var(--ink);
   font-family:var(--font);font-size:16px;line-height:1.6;font-weight:400;
