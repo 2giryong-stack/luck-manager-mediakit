@@ -1486,7 +1486,7 @@
           f('개별 구매 기준가 (원)', nf(b + '.listPrice', t.listPrice)) +
         '</div>' +
         '<div class="form-row">' +
-          f('포함 추가 옵션 id (쉼표)', tf(b + '.includesOptionsText', (t.includesOptions || []).join(',')), '예: dm,pin — 견적에서 중복 과금되지 않습니다'),
+          f('포함 추가 옵션 id (쉼표)', tf(b + '.includesOptionsText', (t.includesOptions || []).join(',')), '예: dm,pin — 견적에서 중복 과금되지 않습니다') +
           f('플랫폼 키 (쉼표)', tf(b + '.platformsText', (t.platforms || []).join(',')), 'instagram,naver,tiktok,youtube') +
         '</div>' +
         f('포함 항목 (줄바꿈으로 구분)', af(b + '.bulletsText', (t.bullets || []).join('\n'), 3)) +
