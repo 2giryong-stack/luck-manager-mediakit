@@ -1501,16 +1501,19 @@
     var panels = types.map(function (t) {
       var on = t.id === defaultType.id;
       var fullName = (t.tier || ('TYPE ' + t.id)) + ' · ' + (t.name || '');
-      var platforms = (t.platforms || []).length > 1
-        ? '<div class="ptype-plats" role="list" aria-label="홍보 플랫폼">' + t.platforms.map(function (k) { return platformChip(k, true); }).join('') + '</div>' +
-          '<p class="ptype-plats-note">인스타그램 포함 ' + t.platforms.length + '개 플랫폼 동시 송출</p>'
+      var platformKeys = t.platforms || [];
+      var platforms = platformKeys.length > 1
+        ? '<div class="ptype-plats" role="list" aria-label="홍보 플랫폼">' + platformKeys.map(function (k) {
+            var pl = (MK && MK.PLATFORMS[k]) || { label: k };
+            return '<span class="plat" role="listitem" title="' + esc(pl.label) + '" aria-label="' + esc(pl.label) + '">' + (PLATFORM_SVG[k] || '') + '</span>';
+          }).join('') + '</div>'
         : '';
       var bullets = (t.bullets || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') +
         (t.excludes || []).map(function (b) { return '<li class="is-out">' + esc(b) + ' 미포함</li>'; }).join('');
       return '<div class="ptype' + (on ? ' is-on' : '') + '" data-ptype="' + esc(t.id) + '" role="tabpanel"' +
         (on ? '' : ' aria-hidden="true" inert') + '>' +
-        '<p class="ptype-full">' + esc(fullName) + '</p>' +
-        platforms +
+        '<div class="ptype-head"><p class="ptype-full">' + esc(fullName) + '</p>' + platforms + '</div>' +
+        (platformKeys.length > 1 ? '<p class="ptype-plats-note">인스타그램 포함 ' + platformKeys.length + '개 플랫폼 동시 송출</p>' : '') +
         (bullets ? '<ul class="ptype-list">' + bullets + '</ul>' : '') +
         (t.fit ? '<p class="ptype-fit"><span>추천</span>' + esc(t.fit) + '</p>' : '') +
         '<button class="ptype-btn" type="button" data-premium-type="' + esc(t.id) + '">이 유형으로 견적 보기</button>' +
