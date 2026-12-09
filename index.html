@@ -1876,7 +1876,8 @@
       if (!plan) return '';
       var price = plan.price != null ? ' (' + won(plan.price) + ')' : '';
       if (type) return '프리미엄 · ' + String((type.tier || ('TYPE ' + type.id)) + ' ' + (type.name || '')).trim() + price;
-      return plan.ko + price + (plan.recommended ? ' · 추천' : '');
+      return plan.ko + ' (' + (plan.price != null ? won(plan.price) : (plan.priceNote || '별도 협의')) +
+        (plan.recommended ? ' · 추천' : '') + ')';
     }
 
     function estUpdate() {
@@ -2267,16 +2268,19 @@
       if (!sel || !plans.length) return;
       var html = '<option value="">선택 안 함 / 미정 (상담 후 결정)</option>';
       plans.forEach(function (p) {
-        var price = p.price != null ? ' (' + won(p.price) + ')' : ' (' + (p.priceNote || '별도 협의') + ')';
         var types = premiumTypes(p);
         if (types.length) {
+          var pPrice = p.price != null ? ' (' + won(p.price) + ')' : ' (' + (p.priceNote || '별도 협의') + ')';
           types.forEach(function (t) {
             html += '<option value="' + esc(p.id + '-' + t.id) + '">프리미엄 · ' +
-              esc(String((t.tier || ('TYPE ' + t.id)) + ' ' + (t.name || '')).trim()) + price + '</option>';
+              esc(String((t.tier || ('TYPE ' + t.id)) + ' ' + (t.name || '')).trim()) + pPrice + '</option>';
           });
           return;
         }
-        html += '<option value="' + esc(p.id) + '">' + esc(p.ko) + price + esc(p.recommended ? ' · 추천' : '') + '</option>';
+        /* 통합 상품은 '(250,000원 · 추천)' 처럼 추천 표시를 괄호 안에 넣습니다. */
+        var label = (p.price != null ? won(p.price) : (p.priceNote || '별도 협의')) +
+          (p.recommended ? ' · 추천' : '');
+        html += '<option value="' + esc(p.id) + '">' + esc(p.ko) + ' (' + esc(label) + ')</option>';
       });
       html += '<option value="agency">광고대행사 · 정기/대량 협업 문의</option>';
       sel.innerHTML = html;
