@@ -557,7 +557,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .eg-hint{margin-top:8px;font-size:10px;line-height:1.5;color:var(--ink-3)}
 .eg-list{display:grid;gap:6px;min-width:0}
 .eg-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--bg)}
-.plat--mark{line-height:0}
+.plat--mark{line-height:0;color:#E2E8F0}
+.eg-list .plat--mark{color:var(--ink)}
+.est-period[hidden]{display:none}
 .eg-list .plat svg{width:18px;height:18px}
 .eg-name{font-size:12px;font-weight:700;letter-spacing:-.02em;color:var(--ink);line-height:1.4;min-width:0}
 .eg-name em{display:block;font-style:normal;font-size:10.5px;font-weight:500;letter-spacing:-.01em;color:var(--ink-4);margin-top:1px}
