@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261209tc2">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261209tc3">
 </head>
 <body>
 
@@ -322,8 +322,8 @@
   </div>
 </div>
 
-<script src="data.js?v=20261209tc2"></script>
-<script src="assets/mediakit-pricing.js?v=20261209tc2"></script>
+<script src="data.js?v=20261209tc3"></script>
+<script src="assets/mediakit-pricing.js?v=20261209tc3"></script>
 <script src="assets/mediakit-live.js?v=20261210a"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 <script>
@@ -1461,11 +1461,9 @@
     tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15.7 3c.3 2.1 1.5 3.5 3.6 3.8v2.6c-1.3.1-2.5-.3-3.6-1v6a4.75 4.75 0 1 1-4.8-4.7c.3 0 .6 0 .9.1v2.7a2.05 2.05 0 1 0 1.4 2V3h2.5z" fill="#E2E8F0"/></svg>',
     youtube: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3.5" width="18" height="17" rx="5.5" fill="#FF0033"/><path d="M10.1 8.3l5.6 3.7-5.6 3.7z" fill="#fff"/></svg>'
   };
-  function platformChip(key, tiny) {
+  function platformMark(key) {
     var pl = (MK && MK.PLATFORMS[key]) || { label: key };
-    var icon = PLATFORM_SVG[key] || '';
-    var text = tiny ? (pl.tiny || pl.short || pl.label) : (pl.short || pl.label);
-    return '<span class="plat" role="listitem">' + icon + '<span>' + esc(text) + '</span></span>';
+    return '<span class="plat plat--mark" role="img" title="' + esc(pl.label) + '" aria-label="' + esc(pl.label) + '">' + (PLATFORM_SVG[key] || '') + '</span>';
   }
   function premiumCard(p, i) {
     var pm = p.premium || {};
@@ -1653,7 +1651,7 @@
       var sum = items.reduce(function (a, o) { return a + (Number(o.price) || 0); }, 0);
       var rows = items.map(function (o) {
         return '<li>' +
-          '<span class="eg-plat">' + platformChip(o.platform) + '</span>' +
+          '<span class="eg-plat">' + platformMark(o.platform) + '</span>' +
           '<span class="eg-name">' + esc(o.title) + (o.desc ? '<em>' + esc(o.desc) + '</em>' : '') + '</span>' +
           '<b>' + esc(priceText(o)) + '</b></li>';
       }).join('');
@@ -1712,7 +1710,8 @@
       var row = '<label class="est-opt"><input type="checkbox" id="estOpt_' + esc(o.id) + '" value="' + esc(o.id) + '">' +
         '<span class="est-name">' + esc(o.title) + '</span>' +
         '<span class="est-inc" id="estInc_' + esc(o.id) + '" hidden></span>' +
-        '<span class="est-price">' + esc(hasPeriods ? '기간 선택' : priceText(o)) + '</span></label>';
+        '<span class="est-price" id="estPrice_' + esc(o.id) + '" data-base="' + esc(hasPeriods ? '기간 선택' : priceText(o)) + '">' +
+          esc(hasPeriods ? '기간 선택' : priceText(o)) + '</span></label>';
       if (!hasPeriods) return row;
       return '<div class="est-opt-group">' + row +
         '<select class="est-period" id="estPeriod_' + esc(o.id) + '" disabled>' +
@@ -1797,6 +1796,8 @@
       var pType = types.length ? currentPremiumType(plan) : null;
       var estPremium = $('#estPremium');
       if (estPremium) estPremium.hidden = !types.length;
+      /* 계산기에서 유형을 바꾸면 위 상품 카드의 탭도 같은 유형을 보여 줍니다. */
+      if (pType) premiumTab(pType.id);
 
       /* 포함 항목·릴스 미포함 상품에서는 체크를 풀고 비활성 — 금액이 두 번 더해지거나
          모순된 구성이 되지 않게 합니다. */
@@ -1811,6 +1812,11 @@
         if (tag) {
           tag.hidden = !blocked;
           tag.textContent = blocked ? (st.label || '') : '';
+        }
+        /* 이미 포함된 항목은 금액 대신 '포함'으로 보여 과금으로 오해하지 않게 합니다. */
+        var priceEl = document.getElementById('estPrice_' + o.id);
+        if (priceEl) {
+          priceEl.textContent = st.state === 'included' ? '포함' : (priceEl.getAttribute('data-base') || '');
         }
         var row = el.closest ? el.closest('.est-opt') : null;
         if (row) {
