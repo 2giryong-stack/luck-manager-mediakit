@@ -1462,7 +1462,7 @@
       '</div>' +
       '<div class="form-row">' +
         f('공통 포함 옵션 id (쉼표)', tf(base + '.premium.commonOptionsText', (pm.commonOptions || []).join(',')), '예: story — 모든 유형에 포함되는 추가 옵션') +
-        f('가격 안내 문구', tf(base + '.premium.priceNote')) +
+        f('가격 안내 문구', tf(base + '.premium.priceNote', pm.priceNote)) +
       '</div>' +
       f('옵션 안내 문구', af(base + '.premium.typesNote', pm.typesNote, 2), '카드 하단 안내 줄에 표시됩니다.') +
       f('기준가 설명 제목', tf(base + '.premium.breakdownTitle', pm.breakdownTitle, '개별 구매 기준')) +
@@ -1481,7 +1481,7 @@
         f('한 줄 요약', tf(b + '.tagline', t.tagline)) +
         f('설명', af(b + '.desc', t.desc, 2)) +
         '<div class="form-row form-row--3">' +
-          f('추천 캠페인', tf(b + '.fit')) +
+          f('추천 캠페인', tf(b + '.fit', t.fit)) +
           f('상단 고정 기간 (일)', nf(b + '.pinDays', t.pinDays), '견적 잠금 문구 · 비우면 표기 안 함') +
           f('개별 구매 기준가 (원)', nf(b + '.listPrice', t.listPrice)) +
         '</div>' +
