@@ -1425,6 +1425,8 @@
     var base = (DEFAULTS && DEFAULTS.service) || null;
     var cur = (S.draft && S.draft.service) || null;
     if (!base || !cur) return false;
+    /* 단가표 버전(rev)이 다르면 공개 페이지가 data.js 최신 단가표를 보여 주므로 최신화를 안내합니다. */
+    if (String(base.rev == null ? '' : base.rev) !== String(cur.rev == null ? '' : cur.rev)) return true;
     var bp = base.plans || [], cp = cur.plans || [];
     if (bp.length !== cp.length) return true;
     for (var i = 0; i < bp.length; i++) {
