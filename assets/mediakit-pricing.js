@@ -74,6 +74,53 @@
     return options(service).filter(function (o) { return !o.group; });
   }
 
+  /* '별도 협의' 옵션 — 단가(기간 단가 포함)가 숫자로 정해져 있지 않은 옵션.
+     원본·클린본·2차 활용·파트너십 광고·서울 외 출장이 여기에 해당합니다. */
+  function isConsultOption(option) {
+    if (!option) return false;
+    if (option.periods && option.periods.length) {
+      return option.periods.every(function (p) { return !num(p && p.price); });
+    }
+    return num(option.price) == null;
+  }
+
+  /* 추가 옵션 접이식(더 보기) 분류
+     · collapsed:true  → 접힘 / collapsed:false → 항상 노출
+     · 값을 비우면 '별도 협의' 옵션만 접습니다(관리자 저장으로 값이 빠져도 유지). */
+  function optionCollapsed(option) {
+    if (!option) return false;
+    if (option.collapsed === true) return true;
+    if (option.collapsed === false) return false;
+    return isConsultOption(option);
+  }
+  function groupCollapsed(group) {
+    /* 그룹은 기본 접힘 — collapsed:false 로만 펼칩니다. */
+    return !!group && group.collapsed !== false;
+  }
+
+  /* 공개 페이지·견적 계산기가 쓰는 추가 옵션 노출 구분 */
+  function optionDisclosure(service) {
+    var s = serviceOf(service);
+    var out = {
+      singles: [],          /* 기본 노출 단품 옵션 */
+      collapsedSingles: [], /* 접힘 단품 옵션(별도 협의) */
+      groups: [],           /* 기본 노출 그룹 */
+      collapsedGroups: [],  /* 접힘 그룹(다채널 콘텐츠 홍보) */
+      collapsedCount: 0
+    };
+    ungroupedOptions(s).forEach(function (o) {
+      (optionCollapsed(o) ? out.collapsedSingles : out.singles).push(o);
+    });
+    groups(s).forEach(function (g) {
+      if (!groupOptions(s, g.id).length) return;
+      (groupCollapsed(g) ? out.collapsedGroups : out.groups).push(g);
+    });
+    out.collapsedCount = out.collapsedSingles.length + out.collapsedGroups.reduce(function (acc, g) {
+      return acc + groupOptions(s, g.id).length;
+    }, 0);
+    return out;
+  }
+
   function premiumTypes(plan) {
     if (!plan || !plan.premium || !Array.isArray(plan.premium.types)) return [];
     return plan.premium.types.filter(function (t) { return t && t.id && t.is_public !== false; });
@@ -230,6 +277,10 @@
     groupById: groupById,
     groupOptions: groupOptions,
     ungroupedOptions: ungroupedOptions,
+    isConsultOption: isConsultOption,
+    optionCollapsed: optionCollapsed,
+    groupCollapsed: groupCollapsed,
+    optionDisclosure: optionDisclosure,
     premiumTypes: premiumTypes,
     hasPremium: hasPremium,
     typeById: typeById,

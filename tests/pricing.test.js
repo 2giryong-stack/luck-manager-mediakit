@@ -84,6 +84,31 @@
   });
   eq('그룹에 묶이지 않은 옵션 8개', MK.ungroupedOptions(S).length, 8);
 
+  /* --- 카드뉴스 상품: 스토리 홍보 1회 기본 포함 --- */
+  eq('단가표 버전 rev 6', S.rev, 6);
+  ok('카드뉴스 제공 범위에 스토리 1회 기본 포함', (cardnews.includes || []).indexOf('스토리 홍보 1회 기본 포함') >= 0, (cardnews.includes || []).join(' | '));
+  ok('카드뉴스 안내 배지에 스토리 1회 기본 포함', /스토리 홍보 1회 기본 포함/.test(String(cardnews.highlight || '')), cardnews.highlight);
+  eq('카드뉴스 단가 100,000 유지', cardnews.price, 100000);
+  /* 릴스 단독처럼 스토리 추가 옵션은 그대로 선택 가능(추가 50,000원) */
+  eq('카드뉴스 + 추가 스토리 1회 = 150,000', MK.priceSelections(S, { planId: 'cardnews', options: { story: true } }).total, 150000);
+  eq('카드뉴스 단독 = 100,000', MK.priceSelections(S, { planId: 'cardnews' }).total, 100000);
+
+  /* --- 추가 옵션 접이식 분류(별도 협의·다채널 기본 접힘) --- */
+  var disc = MK.optionDisclosure(S);
+  eq('기본 노출 단품 옵션 3개(스토리·자동 DM·상단 고정)', disc.singles.length, 3);
+  eq('기본 노출 옵션 순서', disc.singles.map(function (o) { return o.id; }).join(','), 'story,dm,pin');
+  eq('접힘 단품 옵션 5개(별도 협의)', disc.collapsedSingles.length, 5);
+  eq('접힘 단품 옵션 목록', disc.collapsedSingles.map(function (o) { return o.id; }).join(','), 'raw,clean,reuse,partnership,travel');
+  eq('기본 노출 그룹 0개(다채널은 접힘)', disc.groups.length, 0);
+  eq('접힘 그룹 1개(다채널 콘텐츠 홍보)', disc.collapsedGroups.length, 1);
+  eq('접힘 옵션 총 8개', disc.collapsedCount, 8);
+  ok('스토리는 접히지 않음', MK.optionCollapsed(MK.optionById(S, 'story')) === false);
+  ok('상단 고정은 접히지 않음', MK.optionCollapsed(MK.optionById(S, 'pin')) === false);
+  ok('원본 영상 제공은 접힘', MK.optionCollapsed(MK.optionById(S, 'raw')) === true);
+  ok('원본 영상 제공은 별도 협의 옵션', MK.isConsultOption(MK.optionById(S, 'raw')) === true);
+  ok('스토리는 별도 협의 옵션이 아님', MK.isConsultOption(MK.optionById(S, 'story')) === false);
+  ok('다채널 그룹은 기본 접힘', MK.groupCollapsed(group) === true);
+
   /* --- 옵션 상태: 포함/선택 가능/릴스 필요 --- */
   eq('TYPE C → 클립 포함', MK.optionState(S, premium, MK.optionById(S, 'clip'), 'C').state, 'included');
   eq('TYPE C → 틱톡 포함', MK.optionState(S, premium, MK.optionById(S, 'tiktok'), 'C').state, 'included');

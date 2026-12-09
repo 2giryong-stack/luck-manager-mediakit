@@ -118,7 +118,21 @@ window.MEDIAKIT = {
       }
     ],
     footnote:
-      "최근 6개월: 2026.06.11~2026.12.07 (180일) · 최근 90일: 2026.09.09~2026.12.07 · 출처: Instagram Insights · 기준일: 2026.12.07"
+      "최근 6개월: 2026.06.11~2026.12.07 (180일) · 최근 90일: 2026.09.09~2026.12.07 · 출처: Instagram Insights · 기준일: 2026.12.07",
+    /* 02 CHANNEL PERFORMANCE 왼쪽 프로필 카드 — 사진·소개·링크.
+       image 를 비우면 사진 자리가 숨겨지고 소개 카드만 표시됩니다. */
+    profile: {
+      image: "images/channel-profile.jpg",
+      imageAlt: "복대리 탐방 채널 운영자 프로필 사진",
+      kicker: "MEDIA PROFILE",
+      name: "복대리 탐방",
+      handle: "@luck__manager",
+      role: "팝업스토어·전시·브랜드 캠페인 현장 취재 미디어",
+      intro: "팝업·전시 현장을 직접 방문해 카드뉴스와 릴스로 소개합니다. 오픈 전 사전 홍보부터 현장 콘텐츠까지 한 채널에서 진행합니다.",
+      tags: ["팝업스토어", "전시·문화", "브랜드 캠페인"],
+      linkLabel: "인스타그램에서 보기",
+      link: "https://www.instagram.com/luck__manager/"
+    }
   },
 
   /* ---------- 03. WHY BOKDAERI ---------- */
@@ -575,7 +589,7 @@ window.MEDIAKIT = {
           공개 페이지는 이 기본값(최신 단가표)을 먼저 보여 줍니다.
           /admin/ → 광고 상품 관리 → "기본 상품·단가표 최신화" 로 DB 를 맞춥니다. */
   service: {
-    rev: 5,
+    rev: 6,
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
     title: "캠페인 목적에 따라 선택하는 광고 솔루션",
@@ -592,12 +606,13 @@ window.MEDIAKIT = {
         desc: "오픈 전, 브랜드의 소식과 방문 포인트를 정리해 전달합니다.",
         fit: "행사 오픈 전 브랜드 소식을 알리고 싶을 때",
         fitFor: [],
-        highlight: "",
+        highlight: "스토리 홍보 1회 기본 포함 (50,000원 상당)",
         recommended: false,
         is_public: true,
         includes: [
           "공식 자료 기반 콘텐츠 기획 및 제작",
           "인스타그램 카드뉴스 업로드 1회",
+          "스토리 홍보 1회 기본 포함",
           "팝업스토어 사전 홍보, 신제품 출시, 브랜드 소식 전달"
         ]
       },
@@ -768,12 +783,14 @@ window.MEDIAKIT = {
     ],
     /* 추가 옵션 그룹 — 같은 group 값을 가진 옵션을 공개 페이지에서 한 카드로 묶습니다.
        requiresReels: 릴스가 포함된 상품(릴스 단독·통합·프리미엄)에서만 선택할 수 있습니다. */
+    /* collapsed: true — 공개 페이지·견적 계산기에서 '더 보기' 안에 접어 둡니다(기본 접힘). */
     optionGroups: [
       {
         id: "multichannel",
         title: "다채널 콘텐츠 홍보",
         note: "기존 제작된 릴스 영상을 활용하며, 플랫폼별 별도 촬영 및 신규 영상 제작은 포함하지 않습니다. 필요 시 플랫폼에 맞는 기본 영상·문구 조정만 진행합니다.",
         requiresReels: true,
+        collapsed: true,
         is_public: true
       }
     ],
@@ -840,12 +857,15 @@ window.MEDIAKIT = {
         platform: "youtube",
         is_public: true
       },
+      /* collapsed: true — 별도 협의 옵션은 '더 보기' 안에 접어 둡니다.
+         (collapsed 값을 비우면 단가 없는 '별도 협의' 옵션이 자동으로 접힙니다.) */
       {
         id: "raw",
         title: "원본 영상 제공",
         price: null,
         priceNote: "별도 협의",
         desc: "편집 전 원본 촬영 소스 제공",
+        collapsed: true,
         is_public: true
       },
       {
@@ -854,6 +874,7 @@ window.MEDIAKIT = {
         price: null,
         priceNote: "별도 협의",
         desc: "로고·자막을 제거한 클린 버전 제공",
+        collapsed: true,
         is_public: true
       },
       {
@@ -862,6 +883,7 @@ window.MEDIAKIT = {
         price: null,
         priceNote: "별도 협의",
         desc: "브랜드 채널 및 광고 소재로 활용",
+        collapsed: true,
         is_public: true
       },
       {
@@ -870,6 +892,7 @@ window.MEDIAKIT = {
         price: null,
         priceNote: "별도 협의",
         desc: "인스타그램 파트너십 광고 집행 권한 제공",
+        collapsed: true,
         is_public: true
       },
       {
@@ -878,6 +901,7 @@ window.MEDIAKIT = {
         price: null,
         priceNote: "별도 협의",
         desc: "지방 팝업·행사 현장 방문",
+        collapsed: true,
         is_public: true
       }
     ],
