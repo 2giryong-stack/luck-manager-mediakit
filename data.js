@@ -128,7 +128,7 @@ window.MEDIAKIT = {
       name: "복대리 탐방",
       handle: "@luck__manager",
       role: "팝업스토어·전시·브랜드 캠페인 현장 취재 미디어",
-      intro: "팝업·전시 현장을 직접 방문해 카드뉴스와 릴스로 소개합니다. 오픈 전 사전 홍보부터 현장 콘텐츠까지 한 채널에서 진행합니다.",
+      intro: "팝업·전시·브랜드 행사 현장을 직접 방문해 카드뉴스와 릴스로 소개합니다.",
       tags: ["팝업스토어", "전시·문화", "브랜드 캠페인"],
       linkLabel: "인스타그램에서 보기",
       link: "https://www.instagram.com/luck__manager/"
