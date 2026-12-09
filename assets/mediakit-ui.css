@@ -62,7 +62,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .site-head.is-scrolled{border-bottom-color:var(--line);box-shadow:0 1px 2px rgba(15,23,42,.03)}
 .head-in{max-width:var(--maxw);margin:0 auto;padding:0 var(--pad);height:68px;display:flex;align-items:center;gap:clamp(12px,3vw,28px)}
 .brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.brand-mark{width:30px;height:30px;border-radius:8px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800;letter-spacing:-.02em;flex:none}
+.brand-mark{width:34px;height:34px;border-radius:9999px;object-fit:cover;object-position:50% 50%;display:block;flex:none;background:var(--bg-2);border:1px solid rgba(15,23,42,.12);box-shadow:0 1px 2px rgba(15,23,42,.06)}
 .brand-txt{display:flex;flex-direction:column;line-height:1.25}
 .brand-ko{font-size:14.5px;font-weight:750;letter-spacing:-.03em;color:var(--ink)}
 .brand-en{font-size:9px;font-weight:600;letter-spacing:.16em;color:var(--ink-4);white-space:nowrap}
@@ -881,6 +881,7 @@ a.info-value:hover{color:#93C5FD}
 }
 @media (max-width:420px){
   .pf-grid{grid-template-columns:1fr}
+  .brand-mark{width:30px;height:30px}
   .brand-en{display:none}
   .pf-copy{font-size:11px}
   .case-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
