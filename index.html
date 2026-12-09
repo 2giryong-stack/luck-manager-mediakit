@@ -25,7 +25,7 @@
 <header class="site-head" id="siteHead">
   <div class="head-in">
     <a class="brand" href="#top" aria-label="복대리 탐방 미디어킷 홈">
-      <img class="brand-mark" src="images/profile-logo.jpg" alt="" width="34" height="34" decoding="async">
+      <img class="brand-mark" src="images/profile-logo.jpg?v=20261209lg1" alt="" width="34" height="34" decoding="async">
       <span class="brand-txt">
         <span class="brand-ko">복대리 탐방</span>
         <span class="brand-en">BOKDAERI MEDIA</span>
@@ -1149,14 +1149,14 @@
       ? '<span class="pf-collab pf-collab--paid">유료 광고</span>'
       : it.collab === 'press' ? '<span class="pf-collab pf-collab--press">일반 취재</span>' : '';
     var statDefs = [
-      { key: 'views', label: '조회' }, { key: 'reach', label: '도달' }, { key: 'saves', label: '저장' }
+      { key: 'views', label: '조회' }, { key: 'reach', label: '도달' }, { key: 'shares', label: '공유' }
     ];
     var stats = statDefs.filter(function (d) {
       return it.metrics && hasValue(it.metrics[d.key]) && isFinite(Number(it.metrics[d.key]));
     }).map(function (d) {
       return '<span class="pf-stat"><i>' + d.label + '</i><b>' + compactNum(it.metrics[d.key]) + '</b></span>';
     }).join('');
-    var statHtml = '<div class="pf-stats">' + (stats || '<span class="pf-stats-empty">조회·도달·저장 성과 집계 예정</span>') + '</div>';
+    var statHtml = '<div class="pf-stats">' + (stats || '<span class="pf-stats-empty">조회·도달·공유 성과 집계 예정</span>') + '</div>';
     return '<article class="pf-card" role="button" tabindex="0" data-id="' + i + '" aria-label="' + esc(it.title) + ' 상세 보기" style="--i:' + i + '">' +
       '<div class="pf-cover' + (it.type ? ' pf-cover--' + esc(it.type) : '') + (it.thumb ? '' : ' pf-cover--empty') + '">' + cover +
         (typeLabel ? '<span class="pf-type">' + typeLabel + '</span>' : '') + collab +
