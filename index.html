@@ -412,6 +412,11 @@
     ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (ev) {
       window.addEventListener(ev, onTouched, { passive: true });
     });
+    /* 스크롤바 드래그처럼 포인터 이벤트가 없는 조작도 놓치지 않습니다.
+       (우리 pinTop 은 scrollY 0 이라 이 핸들러를 풀지 않습니다) */
+    window.addEventListener('scroll', function onScrollAway() {
+      if (window.scrollY > 8) { window.removeEventListener('scroll', onScrollAway); onTouched(); }
+    }, { passive: true });
     pinTop();
     window.requestAnimationFrame(function () {
       pinTop();
