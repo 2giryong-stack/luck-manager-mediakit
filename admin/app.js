@@ -271,6 +271,9 @@
     if (!Array.isArray(d.hero.chips)) d.hero.chips = [];
     if (!d.contact.info) d.contact.info = [];
     if (!d.service.plans) d.service.plans = [];
+    if (!Array.isArray(d.service.optionGroups)) {
+      d.service.optionGroups = clone((base.service && base.service.optionGroups) || []);
+    }
   }
 
   function renderTopState() {
@@ -502,6 +505,12 @@
   }
   function cb(path, on, label) {
     return '<label class="check"><input type="checkbox" data-path="' + path + '"' + (on ? ' checked' : '') + '> ' + esc(label) + '</label>';
+  }
+  /* select — options: [{id, label}] */
+  function sel(path, cur, options) {
+    return '<select data-path="' + path + '" style="width:100%">' + options.map(function (o) {
+      return '<option value="' + esc(o.id) + '"' + (String(cur) === String(o.id) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+    }).join('') + '</select>';
   }
   function ro(v, ph) {
     return '<input type="text" value="' + esc(v == null ? '' : v) + '" placeholder="' + esc(ph || '') + '" disabled>';
@@ -1420,6 +1429,12 @@
     if (bp.length !== cp.length) return true;
     for (var i = 0; i < bp.length; i++) {
       if (!cp[i] || bp[i].id !== cp[i].id || Number(bp[i].price) !== Number(cp[i].price)) return true;
+      var bt = (bp[i].premium && bp[i].premium.types) || [];
+      var ct = (cp[i].premium && cp[i].premium.types) || [];
+      if (bt.length !== ct.length) return true;
+      for (var k = 0; k < bt.length; k++) {
+        if (!ct[k] || bt[k].id !== ct[k].id) return true;
+      }
     }
     var bo = base.options || [], co = cur.options || [];
     if (bo.length !== co.length) return true;
@@ -1434,7 +1449,7 @@
     if (!p || !p.premium || !Array.isArray(p.premium.types) || !p.premium.types.length) return '';
     var pm = p.premium;
     var html = '<div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--line-strong)">' +
-      '<div class="card-head" style="margin-bottom:10px"><h4>프리미엄 선택형 옵션 · TYPE A / TYPE B</h4>' +
+      '<div class="card-head" style="margin-bottom:10px"><h4>프리미엄 선택형 옵션 · TYPE A / B / C</h4>' +
         '<span class="card-sub">공개 카드와 견적 계산기에 그대로 반영됩니다</span></div>' +
       '<div class="form-row form-row--3">' +
         f('개별 구매 기준가 (원)', nf(base + '.listPrice', p.listPrice)) +
@@ -1445,11 +1460,12 @@
         f('공통 범위 제목', tf(base + '.premium.commonTitle', pm.commonTitle, '공통 제공 범위')) +
         f('옵션 선택 제목', tf(base + '.premium.typesTitle', pm.typesTitle, '맞춤형 홍보 옵션 · 택 1')) +
       '</div>' +
-      f('옵션 안내 문구', af(base + '.premium.typesNote', pm.typesNote, 2), '자동 DM을 빼는 방식이 아니라 목적에 맞게 고르는 구조임을 적어 두세요.') +
       '<div class="form-row">' +
-        f('가격 안내 문구', tf(base + '.premium.priceNote', pm.priceNote)) +
-        f('기준가 설명 제목', tf(base + '.premium.breakdownTitle', pm.breakdownTitle, '개별 구매 기준')) +
+        f('공통 포함 옵션 id (쉼표)', tf(base + '.premium.commonOptionsText', (pm.commonOptions || []).join(',')), '예: story — 모든 유형에 포함되는 추가 옵션') +
+        f('가격 안내 문구', tf(base + '.premium.priceNote')) +
       '</div>' +
+      f('옵션 안내 문구', af(base + '.premium.typesNote', pm.typesNote, 2), '카드 하단 안내 줄에 표시됩니다.') +
+      f('기준가 설명 제목', tf(base + '.premium.breakdownTitle', pm.breakdownTitle, '개별 구매 기준')) +
       f('기준가 계산 설명', af(base + '.premium.breakdown', pm.breakdown, 2), '공개 옵션 단가와 일치하게 적어 두세요.');
 
     pm.types.forEach(function (t, ti) {
@@ -1460,15 +1476,25 @@
         '<div class="form-row form-row--3">' +
           f('표기', tf(b + '.tier', t.tier, 'TYPE A')) +
           f('유형 이름', tf(b + '.name', t.name)) +
-          f('한 줄 요약', tf(b + '.tagline', t.tagline)) +
+          f('탭 짧은 이름', tf(b + '.short', t.short), '탭 2번째 줄 · 예: 전환형') +
         '</div>' +
+        f('한 줄 요약', tf(b + '.tagline', t.tagline)) +
         f('설명', af(b + '.desc', t.desc, 2)) +
-        '<div class="form-row">' +
-          f('추천 캠페인', tf(b + '.fit', t.fit)) +
+        '<div class="form-row form-row--3">' +
+          f('추천 캠페인', tf(b + '.fit')) +
+          f('상단 고정 기간 (일)', nf(b + '.pinDays', t.pinDays), '견적 잠금 문구 · 비우면 표기 안 함') +
           f('개별 구매 기준가 (원)', nf(b + '.listPrice', t.listPrice)) +
+        '</div>' +
+        '<div class="form-row">' +
+          f('포함 추가 옵션 id (쉼표)', tf(b + '.includesOptionsText', (t.includesOptions || []).join(',')), '예: dm,pin — 견적에서 중복 과금되지 않습니다'),
+          f('플랫폼 키 (쉼표)', tf(b + '.platformsText', (t.platforms || []).join(',')), 'instagram,naver,tiktok,youtube') +
         '</div>' +
         f('포함 항목 (줄바꿈으로 구분)', af(b + '.bulletsText', (t.bullets || []).join('\n'), 3)) +
         f('미포함 항목 (줄바꿈으로 구분)', af(b + '.excludesText', (t.excludes || []).join('\n'), 2)) +
+        '<div style="display:flex;gap:18px;flex-wrap:wrap;padding-top:2px">' +
+          '<label class="check"><input type="checkbox" data-path="' + b + '.is_public"' + (t.is_public !== false ? ' checked' : '') + '> 공개</label>' +
+          '<label class="check"><input type="checkbox" data-path="' + b + '.isDefault"' + (t.isDefault ? ' checked' : '') + '> 기본 선택</label>' +
+        '</div>' +
         '</div>';
     });
     html += '</div>';
@@ -1490,7 +1516,7 @@
     if (serviceOutdated()) {
       html += '<div class="alert alert--warn" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px">' +
         '<span style="flex:1;min-width:240px"><b>기본 단가표와 달라 새 단가표로 맞출 수 있습니다.</b><br>' +
-        '상품 4종(10만·20만·25만·48만)과 추가 옵션 8종으로 한 번에 바꿉니다. 최신화 전에는 공개 페이지가 data.js 최신 단가표를 보여 줍니다.</span>' +
+        '상품 4종(10만·20만·25만·48만)과 추가 옵션 11종(다채널 3종 포함), 프리미엄 TYPE A/B/C 로 한 번에 바꿉니다. 최신화 전에는 공개 페이지가 data.js 최신 단가표를 보여 줍니다.</span>' +
         '<button class="btn btn--xs btn--solid" type="button" data-act="service-reset">기본 상품·단가표 최신화</button>' +
         '</div>';
     }
@@ -1545,9 +1571,11 @@
 
     html += '<div class="card"><div class="card-head"><h2>추가 옵션</h2>' +
       '<span class="card-sub">단가를 비우면 "별도 협의"로 표시되고 견적에는 + 별도 협의가 붙습니다.</span></div>' +
-      '<div class="table-wrap"><table class="table"><thead><tr><th style="min-width:170px">옵션명</th><th>단가(원)</th><th>표기 문구</th><th style="min-width:160px">설명</th><th>공개</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table"><thead><tr><th style="min-width:170px">옵션명</th><th>단가(원)</th><th>표기 문구</th><th style="min-width:160px">설명</th><th>그룹</th><th>아이콘</th><th>공개</th><th></th></tr></thead><tbody>' +
       options.map(function (o, i) {
         var b = 'service.options.' + i;
+        var groupOpts = [{ id: '', label: '개별' }].concat((s.optionGroups || []).map(function (g) { return { id: g.id, label: g.title || g.id }; }));
+        var icoOpts = [{ id: '', label: '없음' }, { id: 'naver', label: '네이버' }, { id: 'tiktok', label: '틱톡' }, { id: 'youtube', label: '유튜브' }, { id: 'instagram', label: '인스타' }];
         return '<tr>' +
           '<td>' + tf(b + '.title', o.title) + '</td>' +
           '<td class="num">' + (o.periods && o.periods.length
@@ -1557,12 +1585,33 @@
             : nf(b + '.price', o.price)) + '</td>' +
           '<td>' + tf(b + '.priceNote', o.priceNote, '+50,000원') + '</td>' +
           '<td>' + tf(b + '.desc', o.desc) + '</td>' +
+          '<td>' + sel(b + '.group', o.group || '', groupOpts) + '</td>' +
+          '<td>' + sel(b + '.platform', o.platform || '', icoOpts) + '</td>' +
           '<td><label class="check"><input type="checkbox" data-path="' + b + '.is_public"' + (o.is_public !== false ? ' checked' : '') + '> 공개</label></td>' +
           '<td><button class="mini-btn" type="button" data-act="option-del" data-val="' + i + '">✕</button></td>' +
           '</tr>';
       }).join('') +
       '</tbody></table></div>' +
       '<button class="btn btn--xs" type="button" data-act="option-add" style="margin-top:8px">+ 옵션 추가</button></div>';
+
+    /* 추가 옵션 그룹 — 같은 그룹으로 묶은 옵션은 공개 페이지에서 카드 하나로 표시됩니다. */
+    var og = Array.isArray(s.optionGroups) ? s.optionGroups : [];
+    html += '<div class="card"><div class="card-head"><h2>추가 옵션 그룹</h2>' +
+      '<span class="card-sub">다채널 콘텐츠 홍보처럼 여러 옵션을 카드 하나로 묶습니다.</span></div>' +
+      (og.length ? og.map(function (g, i) {
+        var b = 'service.optionGroups.' + i;
+        return '<div class="plan-card" style="margin-bottom:10px">' +
+          '<div class="card-head" style="margin-bottom:8px"><h3>' + esc(g.title || g.id || '그룹') + ' <span class="p-en">' + esc(g.id || '') + '</span></h3>' +
+            '<label class="check"><input type="checkbox" data-path="' + b + '.is_public"' + (g.is_public !== false ? ' checked' : '') + '> 공개</label></div>' +
+          '<div class="form-row form-row--3">' +
+            f('그룹 id', tf(b + '.id', g.id)) +
+            f('그룹 제목', tf(b + '.title', g.title)) +
+            f('릴스 필요 여부', sel(b + '.requiresReels', g.requiresReels === true ? 'true' : 'false', [{ id: 'false', label: '릴스 없이도 선택' }, { id: 'true', label: '릴스 포함 상품에서만' }])) +
+          '</div>' +
+          f('공통 안내 문구', af(b + '.note', g.note, 3)) +
+          '</div>';
+      }).join('') : '<p class="hint">그룹이 없습니다. 아래 “+ 그룹 추가”로 만들 수 있습니다.</p>') +
+      '<button class="btn btn--xs" type="button" data-act="option-group-add">+ 그룹 추가</button></div>';
 
     var dm = s.dm || {};
     html += '<div class="card"><div class="card-head"><h2>댓글 기반 자동 DM 마케팅</h2>' +
@@ -1632,6 +1681,7 @@
     if (plan.indexOf('프리미엄') >= 0) {
       if (plan.indexOf('고객 전환형') >= 0) return '고객 전환형 (TYPE A)';
       if (plan.indexOf('지속 노출형') >= 0) return '지속 노출형 (TYPE B)';
+      if (plan.indexOf('다채널 확산형') >= 0) return '다채널 확산형 (TYPE C)';
       return '프리미엄 패키지';
     }
     return '';
@@ -1671,8 +1721,9 @@
       stat('계약 완료', fmt(rows.filter(function (r) { return r.status === 'contracted'; }).length), '') +
       stat('종료', fmt(rows.filter(function (r) { return r.status === 'closed'; }).length), '') +
       stat('프리미엄 문의', fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE A') >= 0; }).length) +
-        ' / ' + fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE B') >= 0; }).length),
-        '고객 전환형 / 지속 노출형') +
+        ' / ' + fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE B') >= 0; }).length) +
+        ' / ' + fmt(rows.filter(function (r) { return premiumTypeOf(r).indexOf('TYPE C') >= 0; }).length),
+        'A 전환형 / B 노출형 / C 확산형') +
       '</div>';
 
     html += '<div class="card"><div class="card-head"><h2>접수된 문의</h2><span class="card-sub">최신순 ' + rows.length + '건</span></div>' +
@@ -2659,16 +2710,28 @@
         if (typeof p[k] === 'string') p[k] = p[k] === '' ? null : Number(p[k]);
       });
       if (p.premium && Array.isArray(p.premium.types)) {
+        if (p.premium.commonOptionsText != null) {
+          p.premium.commonOptions = splitCsv(p.premium.commonOptionsText);
+          delete p.premium.commonOptionsText;
+        }
         p.premium.types.forEach(function (t) {
           if (t.bulletsText != null) { t.bullets = splitLines(t.bulletsText); delete t.bulletsText; }
           if (t.excludesText != null) { t.excludes = splitLines(t.excludesText); delete t.excludesText; }
+          if (t.platformsText != null) { t.platforms = splitCsv(t.platformsText); delete t.platformsText; }
+          if (t.includesOptionsText != null) { t.includesOptions = splitCsv(t.includesOptionsText); delete t.includesOptionsText; }
           if (typeof t.listPrice === 'string') t.listPrice = t.listPrice === '' ? null : Number(t.listPrice);
+          if (typeof t.pinDays === 'string') t.pinDays = t.pinDays === '' ? null : Number(t.pinDays);
         });
       }
     });
     if (d.service.options && d.service.options.length) {
       d.service.options.forEach(function (o) {
         if (typeof o.price === 'string') o.price = o.price === '' ? null : Number(o.price);
+      });
+    }
+    if (Array.isArray(d.service.optionGroups)) {
+      d.service.optionGroups.forEach(function (g) {
+        if (typeof g.requiresReels === 'string') g.requiresReels = g.requiresReels === 'true';
       });
     }
     if (d.service.dm) {
@@ -2679,6 +2742,9 @@
   }
   function splitLines(s) {
     return String(s || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function splitCsv(s) {
+    return String(s || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
   }
   function channelPatch(d) {
     return {
@@ -3131,7 +3197,15 @@
         if (!S.draft.service) S.draft.service = {};
         var so = S.draft.service;
         if (!Array.isArray(so.options)) so.options = (so.extras && so.extras.items) || [];
-        so.options.push({ id: 'opt-' + Date.now().toString(36), title: '', price: null, priceNote: '별도 협의', desc: '', is_public: true });
+        so.options.push({ id: 'opt-' + Date.now().toString(36), title: '', price: null, priceNote: '별도 협의', desc: '', group: '', platform: '', is_public: true });
+        renderView();
+        break;
+      }
+      case 'option-group-add': {
+        if (!S.draft.service) S.draft.service = {};
+        var sog = S.draft.service;
+        if (!Array.isArray(sog.optionGroups)) sog.optionGroups = [];
+        sog.optionGroups.push({ id: 'group-' + Date.now().toString(36), title: '', note: '', requiresReels: true, is_public: true });
         renderView();
         break;
       }
@@ -3203,7 +3277,7 @@
       case 'service-reset': {
         var baseSvc = clone((DEFAULTS && DEFAULTS.service) || null);
         if (!baseSvc || !baseSvc.plans) { toast('data.js 기본 단가표를 찾지 못했습니다.', 'error'); break; }
-        var okr = await confirmBox('기본 상품 4종(10만·20만·25만·48만)과 추가 옵션 8종의 <b>최신 단가표</b>로 바꿉니다.<br>지금 화면의 상품·옵션 내용은 이 기본값으로 대체됩니다.', '최신화');
+        var okr = await confirmBox('기본 상품 4종(10만·20만·25만·48만)과 추가 옵션 11종(다채널 3종 포함)·프리미엄 TYPE A/B/C의 <b>최신 단가표</b>로 바꿉니다.<br>지금 화면의 상품·옵션 내용은 이 기본값으로 대체됩니다.', '최신화');
         if (!okr) break;
         var okr2 = await saveChannelPatch({ service: baseSvc }, '단가표를 최신화했습니다. 공개 페이지에 바로 반영됩니다.');
         if (okr2) renderView();

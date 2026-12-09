@@ -575,7 +575,7 @@ window.MEDIAKIT = {
           공개 페이지는 이 기본값(최신 단가표)을 먼저 보여 줍니다.
           /admin/ → 광고 상품 관리 → "기본 상품·단가표 최신화" 로 DB 를 맞춥니다. */
   service: {
-    rev: 4,
+    rev: 5,
     label: "ADVERTISING SERVICE",
     kicker: "광고 협업 상품",
     title: "캠페인 목적에 따라 선택하는 광고 솔루션",
@@ -588,6 +588,7 @@ window.MEDIAKIT = {
         ko: "사전 홍보형 카드뉴스",
         price: 100000,
         priceNote: "",
+        hasReels: false,
         desc: "오픈 전, 브랜드의 소식과 방문 포인트를 정리해 전달합니다.",
         fit: "행사 오픈 전 브랜드 소식을 알리고 싶을 때",
         fitFor: [],
@@ -607,6 +608,7 @@ window.MEDIAKIT = {
         ko: "현장 방문형 릴스",
         price: 200000,
         priceNote: "",
+        hasReels: true,
         desc: "현장을 직접 방문해 공간과 경험을 영상으로 담아냅니다.",
         fit: "현장 경험을 보여주고 방문 관심을 높이고 싶을 때",
         fitFor: [],
@@ -627,6 +629,7 @@ window.MEDIAKIT = {
         ko: "통합 홍보 패키지",
         price: 250000,
         priceNote: "",
+        hasReels: true,
         /* 개별 구매 기준가 = 카드뉴스 100,000 + 릴스 200,000 (스토리 1회 포함) */
         listPrice: 300000,
         saveAmount: 50000,
@@ -654,6 +657,7 @@ window.MEDIAKIT = {
         ko: "프리미엄 홍보 패키지",
         price: 480000,
         priceNote: "",
+        hasReels: true,
         /* 개별 구매 기준가 — 공개 옵션 단가로 그대로 계산됩니다.
            100,000(카드뉴스) + 200,000(현장 릴스 · 스토리 1회 포함) + 50,000(스토리 1회)
            + TYPE A 250,000(자동 DM 50,000 + 상단 고정 14일 200,000)
@@ -675,20 +679,27 @@ window.MEDIAKIT = {
           "캠페인 일정에 맞춘 단계별 집중 홍보",
           "캠페인 목적에 맞춘 홍보 옵션 1가지"
         ],
-        /* 선택형 홍보 옵션 — 관리자에서 문구·기준가를 수정합니다. */
+        /* 선택형 홍보 옵션 — 관리자에서 문구·기준가를 수정합니다.
+           commonOptions: 모든 유형에 공통으로 포함되는 추가 옵션 id
+           types[].includesOptions: 그 유형에 포함되는 추가 옵션 id (견적 계산기 중복 과금 잠금)
+           types[].pinDays: 포함된 게시물 상단 고정 기간(일)
+           types[].platforms: 다채널 확산 아이콘에 쓰는 플랫폼 키 */
         premium: {
           commonTitle: "공통 제공 범위",
           typesTitle: "맞춤형 홍보 옵션 · 택 1",
-          typesNote: "자동 DM을 빼거나 값을 깎는 방식이 아닙니다. 같은 금액에서 캠페인 목적에 맞는 홍보 방식을 고르는 것입니다.",
-          priceNote: "TYPE A · TYPE B 어느 쪽을 골라도 480,000원",
+          typesNote: "동일한 금액으로 캠페인 목적에 맞는 홍보 전략을 선택할 수 있습니다.",
+          priceNote: "TYPE A · TYPE B · TYPE C 어느 쪽을 골라도 480,000원",
           breakdownTitle: "개별 구매 기준",
           breakdown: "카드뉴스 100,000 + 현장 릴스 200,000(스토리 1회 포함) + 스토리 1회 50,000 + 유형별 옵션 250,000",
+          commonOptions: ["story"],
           types: [
             {
               id: "A",
               tier: "TYPE A",
+              short: "전환형",
               name: "고객 전환형",
               isDefault: true,
+              is_public: true,
               tagline: "댓글 자동 DM + 상단 고정 14일",
               desc: "콘텐츠를 본 소비자가 키워드 댓글을 남기면 자동 DM으로 예약·구매 링크를 보내고, 상단 고정으로 2주간 전환을 이끕니다.",
               bullets: [
@@ -697,6 +708,9 @@ window.MEDIAKIT = {
               ],
               excludes: [],
               fit: "방문·예약·구매 등 고객 행동 전환을 유도하고 싶은 캠페인",
+              includesOptions: ["dm", "pin"],
+              pinDays: 14,
+              platforms: ["instagram"],
               listPrice: 600000,
               saveAmount: 120000,
               discountRate: 20
@@ -704,8 +718,10 @@ window.MEDIAKIT = {
             {
               id: "B",
               tier: "TYPE B",
+              short: "노출형",
               name: "지속 노출형",
               isDefault: false,
+              is_public: true,
               tagline: "상단 고정 21일",
               desc: "자동 DM 없이 게시물을 3주간 상단에 고정해, 콘텐츠가 오래 보이도록 합니다.",
               bullets: [
@@ -715,12 +731,50 @@ window.MEDIAKIT = {
                 "댓글 기반 자동 DM 마케팅"
               ],
               fit: "브랜드 인지도 확대 및 장기간 콘텐츠 노출을 원하는 캠페인",
+              includesOptions: ["pin"],
+              pinDays: 21,
+              platforms: ["instagram"],
+              listPrice: 600000,
+              saveAmount: 120000,
+              discountRate: 20
+            },
+            {
+              id: "C",
+              tier: "TYPE C",
+              short: "확산형",
+              name: "다채널 확산형",
+              isDefault: false,
+              is_public: true,
+              tagline: "네이버 클립 · 틱톡 · 유튜브 쇼츠 + 상단 고정 7일",
+              desc: "기존 제작된 릴스를 인스타그램·네이버 클립·틱톡·유튜브 쇼츠 4개 플랫폼에 동시 송출해 검색 및 외부 유입을 넓히는 확산형입니다.",
+              bullets: [
+                "네이버 클립 업로드 1회",
+                "틱톡 업로드 1회",
+                "유튜브 쇼츠 업로드 1회",
+                "게시물 상단 고정 7일"
+              ],
+              excludes: [],
+              fit: "단기 팝업스토어·신제품 출시 등 다양한 플랫폼에서 집중적인 콘텐츠 확산을 원하는 캠페인",
+              includesOptions: ["pin", "clip", "tiktok", "shorts"],
+              pinDays: 7,
+              platforms: ["instagram", "naver", "tiktok", "youtube"],
               listPrice: 600000,
               saveAmount: 120000,
               discountRate: 20
             }
           ]
         }
+      }
+    ],
+    /* 추가 옵션 그룹 — 같은 group 값을 가진 옵션을 공개 페이지에서 한 카드로 묶습니다.
+       requiresReels: 릴스가 포함된 상품(릴스 단독·통합·프리미엄)에서만 선택할 수 있습니다. */
+    optionGroups: [
+      {
+        id: "multichannel",
+        title: "다채널 콘텐츠 홍보",
+        note: "기존 제작된 릴스 영상을 활용하며, 플랫폼별 별도 촬영 및 신규 영상 제작은 포함하지 않습니다. 필요 시 플랫폼에 맞는 기본 영상·문구 조정만 진행합니다.",
+        requiresReels: true,
+        is_public: true
       }
     ],
     options: [
@@ -754,6 +808,36 @@ window.MEDIAKIT = {
           { label: "21일", price: 250000 },
           { label: "30일", price: 350000 }
         ],
+        is_public: true
+      },
+      {
+        id: "clip",
+        title: "네이버 클립 업로드",
+        price: 50000,
+        priceNote: "",
+        desc: "기존 제작된 릴스 영상을 활용한 네이버 클립 추가 홍보",
+        group: "multichannel",
+        platform: "naver",
+        is_public: true
+      },
+      {
+        id: "tiktok",
+        title: "틱톡 업로드",
+        price: 50000,
+        priceNote: "",
+        desc: "기존 제작된 릴스 영상을 활용한 틱톡 추가 홍보",
+        group: "multichannel",
+        platform: "tiktok",
+        is_public: true
+      },
+      {
+        id: "shorts",
+        title: "유튜브 쇼츠 업로드",
+        price: 50000,
+        priceNote: "",
+        desc: "기존 제작된 릴스 영상을 활용한 유튜브 쇼츠 추가 홍보",
+        group: "multichannel",
+        platform: "youtube",
         is_public: true
       },
       {
