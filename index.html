@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261209ux6">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ig1">
 </head>
 <body>
 
@@ -71,8 +71,6 @@
             <span class="hero-handle" id="heroHandle">@luck__manager</span>
           </div>
           <h1 class="hero-title">
-            <span class="hero-kicker" id="heroKicker"></span>
-            <span class="hero-number" id="heroNumber"></span>
             <span class="hero-headline" id="heroHeadline"></span>
           </h1>
           <p class="hero-sub" id="heroSub"></p>
@@ -83,12 +81,12 @@
             <p class="hero-meta" id="heroMeta"></p>
           </div>
         </div>
-        <aside class="hero-kpi reveal d1" aria-label="채널 핵심 지표">
-          <div class="kpi-card">
-            <div class="kpi-card-head"><p>채널 하이라이트</p><span>Instagram Insights</span></div>
-            <div class="kpi-list" id="heroKpis"></div>
-            <div class="kpi-card-foot"><span id="heroFootL"></span><b id="heroFootR"></b></div>
+        <aside class="hero-data reveal d1" aria-label="채널 핵심 지표">
+          <div class="hero-data-head">
+            <p class="hero-kicker" id="heroKicker"></p>
+            <p class="hero-number" id="heroNumber"></p>
           </div>
+          <ul class="hero-kpis" id="heroKpis"></ul>
         </aside>
       </div>
       <nav class="hero-jump" aria-label="바로가기">
@@ -109,7 +107,9 @@
       <div class="perf-split" id="perfSplit">
         <aside class="perf-profile reveal" id="perfProfile"></aside>
         <div class="perf-media">
-          <div class="kpi-grid reveal" id="metrics"></div>
+          <div class="perf-lead reveal" id="perfLead"></div>
+          <div class="perf-reach reveal" id="perfReach"></div>
+          <ul class="perf-rest reveal" id="metrics"></ul>
           <p class="footnote reveal" id="perfNote"></p>
         </div>
       </div>
@@ -129,7 +129,7 @@
     <div class="wrap">
       <header class="sec-head reveal" id="audHead"></header>
       <div class="aud-grid">
-        <div class="aud-card aud-summary reveal" id="ageGrid"></div>
+        <div class="aud-card aud-age reveal" id="ageGrid"></div>
         <div class="aud-card aud-gender reveal d1" id="genderBlock"></div>
         <div class="aud-card aud-region reveal d2" id="regionGrid"></div>
       </div>
@@ -351,7 +351,7 @@
   </div>
 </div>
 
-<script src="data.js?v=20261209ux3"></script>
+<script src="data.js?v=20261210ig1"></script>
 <script src="assets/mediakit-pricing.js?v=20261209ux1"></script>
 <script src="assets/mediakit-live.js?v=20261210a"></script>
 <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
@@ -681,6 +681,66 @@
   })();
   function no(k) { return String(NUM[k]).padStart(2, '0'); }
 
+  /* ---------- 수치 표기 도우미 ----------
+     data.js / DB 의 값만 가지고 그래프와 수치를 그립니다. 단위가 붙은 표시값을
+     실제 크기로 되돌려 막대 폭을 계산할 때만 씁니다(없는 수치는 그리지 않음). */
+  function metricScale(m) {
+    if (!m) return null;
+    var v = Number(m.value);
+    if (!isFinite(v)) return null;
+    var u = String(m.unit || '');
+    var mul = /억/.test(u) ? 1e8 : /만/.test(u) ? 1e4 : /M/.test(u) ? 1e6 : /K/i.test(u) ? 1e3 : 1;
+    return v * mul;
+  }
+  function metricDisplay(m) {
+    if (!m) return '';
+    var badge = m.badge ? String(m.badge).trim() : '';
+    if (/^\d+(\.\d+)?\s*[KMB]\+?$/i.test(badge)) return badge;
+    var unitTxt = String(m.unit || '');
+    var tight = /^(만|억|K|M|%)/i.test(unitTxt.trim());
+    return (m.approx ? '약 ' : '') + fmt(m.value, m.decimals || 0) + (unitTxt ? (tight ? '' : ' ') + unitTxt : '');
+  }
+  function metricValueHTML(m) {
+    if (!m) return '';
+    var badge = m.badge ? String(m.badge).trim() : '';
+    if (/^\d+(\.\d+)?\s*[KMB]\+?$/i.test(badge)) return '<span class="m-big">' + esc(badge) + '</span>';
+    var compactUnit = /^[KMB]\+?$/i.test(String(m.unit || '').trim());
+    return (m.approx ? '<span class="apx">약</span>' : '') +
+      '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
+      (m.unit ? '<span class="u' + (compactUnit ? ' u--compact' : (/^(만|억|K|M|%)/i.test(String(m.unit).trim()) ? ' u--tight' : '')) + '">' + esc(m.unit) + '</span>' : '');
+  }
+  /* 팔로워 규모와 도달을 같은 축에 놓는 막대 — 두 값이 모두 있을 때만 그립니다. */
+  function reachBars(foll, reach, note) {
+    var fs = metricScale(foll), rs = metricScale(reach);
+    if (!fs || !rs || rs <= 0) return '';
+    var fw = Math.max(1, Math.min(100, fs / rs * 100));
+    return '<p class="perf-reach-title">팔로워 규모와 도달 계정 <span>같은 축 비교</span></p>' +
+      '<div class="hr-row"><span class="hr-name">' + esc(foll.label) + '</span>' +
+        '<span class="hr-track"><span class="hr-fill" style="--w:' + fw.toFixed(2) + '%"></span></span>' +
+        '<b>' + esc(metricDisplay(foll)) + '</b></div>' +
+      '<div class="hr-row is-key"><span class="hr-name">' + esc(reach.label) + '</span>' +
+        '<span class="hr-track"><span class="hr-fill" style="--w:100%"></span></span>' +
+        '<b>' + esc(metricDisplay(reach)) + '</b></div>' +
+      '<p class="ig-cap">' + esc(note || 'Instagram Insights · 기준일 ' + D.meta.asOf) +
+        (fw < 5 ? ' · 막대는 실제 비율(팔로워 = 도달의 ' + (fw < 1 ? '1% 미만' : Math.round(fw) + '%') + ')' : '') + '</p>';
+  }
+  /* 비팔로워 도달 비율 — DB 지표가 실제로 있을 때만 도넛으로 표시합니다. */
+  function donutBlock(m) {
+    var pct = Number(m && m.value);
+    if (!isFinite(pct)) return '';
+    pct = Math.max(0, Math.min(100, pct));
+    var r = 34, c = 2 * Math.PI * r, off = c * (1 - pct / 100);
+    return '<div class="perf-donut">' +
+      '<svg viewBox="0 0 84 84" role="img" aria-label="' + esc(m.label + ' ' + pct + '%') + '">' +
+        '<circle class="pd-track" cx="42" cy="42" r="' + r + '"></circle>' +
+        '<circle class="pd-fill" cx="42" cy="42" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"></circle>' +
+      '</svg>' +
+      '<div class="pd-txt"><p class="v">' + pct + '%</p>' +
+        '<p class="l">' + esc(m.label) + '</p>' +
+        '<p class="n">팔로워가 아닌 계정에서 발생한 비중</p></div>' +
+    '</div>';
+  }
+
   /* ---------- 등장 애니메이션(섹션 렌더 전에 먼저 걸어 둡니다) ---------- */
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var reveals = document.querySelectorAll('.reveal');
@@ -717,12 +777,10 @@
     (h.chips || []).forEach(function (c) { heroKpis.push({ label: String(c), value: '', note: '' }); });
   }
   $('#heroKpis').innerHTML = heroKpis.map(function (k) {
-    return '<div class="kpi-item"><span class="kl">' + esc(k.label) + '</span>' +
+    return '<li class="kpi-item"><span class="kl">' + esc(k.label) + '</span>' +
       (k.value ? '<span class="kv">' + esc(k.value) + '</span>' : '') +
-      (k.note ? '<span class="kn">' + esc(k.note) + '</span>' : '') + '</div>';
+      (k.note ? '<span class="kn">' + esc(k.note) + '</span>' : '') + '</li>';
   }).join('');
-  $('#heroFootL').textContent = '출처 ' + D.meta.source;
-  $('#heroFootR').textContent = '기준일 ' + D.meta.asOf;
 
   var heroCtas = (h.ctas || []).slice();
   if (!heroCtas.some(function (c) { return c.href === '#estimator'; })) {
@@ -775,27 +833,68 @@
       '</div>';
   })();
 
-  $('#metrics').innerHTML = P.metrics.map(function (m) {
-    var primary = m.level === 'primary';
-    /* '10K+' 처럼 축약 숫자를 배지로 가진 지표는 숫자·단위와 겹치므로 배지 하나만 크게 보여 줍니다.
-       (예전 DB 값: value 10008 + unit "명" + badge "10K+" → 10K+) */
-    var badgeText = m.badge ? String(m.badge).trim() : '';
-    var compact = /^\d+(\.\d+)?\s*[KMB]\+?$/i.test(badgeText);
-    var badge = (badgeText && !compact) ? '<div class="m-note"><span class="chip">' + esc(badgeText) + '</span></div>' : '';
-    var valueHtml = compact
-      ? '<span class="m-big">' + esc(badgeText) + '</span>'
-      : (m.approx ? '<span class="m-approx">약</span>' : '') +
-        '<span data-to="' + m.value + '" data-dec="' + (m.decimals || 0) + '">' + fmt(m.value, m.decimals) + '</span>' +
-        '<span class="m-unit' + (/^[KMB]\+$/i.test(String(m.unit || '')) ? ' m-unit--compact' : '') + '">' + esc(m.unit) + '</span>';
-    return '<article class="metric' + (primary ? ' metric--primary' : ' metric--sub') + '">' +
-      '<div class="m-top"><span class="m-icon">' + icon(metricIcon(m.label)) + '</span>' +
-        '<p class="m-label">' + esc(m.label) + '</p></div>' +
-      '<p class="m-value">' + valueHtml + '</p>' +
-      '<p class="m-meaning">' + esc(metricMeaning(m.label)) + '</p>' +
-      badge +
-      '<p class="m-date">' + icon('calendar') + esc(m.note || ('기준일 ' + D.meta.asOf)) + '</p>' +
-      '</article>';
-  }).join('');
+  /* ---------- 02 성과 — 90일 인사이트 중심 ----------
+     1순위: 최근 90일 콘텐츠 조회수(가장 큰 숫자) · 2순위: 최근 90일 도달 계정
+     3순위: 비팔로워 도달 비율(DB에 있을 때 도넛) 또는 팔로워 대비 도달 비교 바
+     4순위: 월평균·누적·팔로워 등 보조 지표 */
+  (function () {
+    var list = (P.metrics || []).slice();
+    function pick(re, skip) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] !== skip && re.test(list[i].label || '')) return list[i];
+      }
+      return null;
+    }
+    var mNon = pick(/비팔로워|팔로워가 아닌/);
+    var m90v = pick(/90일[^]*조회|조회[^]*90일/);
+    var m90r = pick(/90일[^]*도달|도달[^]*90일/);
+    var mAvg = pick(/월평균/);
+    var mCum = pick(/누적/);
+    var mFol = pick(/팔로워/, mNon);
+
+    var lead = m90v || mCum || list[0];
+    var leadBox = $('#perfLead');
+    if (lead && leadBox) {
+      var sideMetric = m90r;
+      leadBox.innerHTML =
+        '<div class="perf-hero">' +
+          '<p class="perf-hero-label">' + esc(lead.label) + '</p>' +
+          '<p class="perf-hero-value">' + metricValueHTML(lead) + '</p>' +
+          (lead.note ? '<p class="perf-hero-note">' + esc(lead.note) + '</p>' : '') +
+        '</div>' +
+        '<div class="perf-side">' +
+          (sideMetric
+            ? '<div class="perf-sub"><p class="l">' + esc(sideMetric.label) + '</p>' +
+                '<p class="v">' + metricValueHTML(sideMetric) + '</p>' +
+                (sideMetric.note ? '<p class="n">' + esc(sideMetric.note) + '</p>' : '') + '</div>'
+            : '') +
+          (mNon ? donutBlock(mNon) : '') +
+        '</div>';
+    }
+
+    /* 도달 비교 바 — 90일 도달과 팔로워 값이 모두 있을 때만 */
+    var reachBox = $('#perfReach');
+    if (reachBox) {
+      reachBox.innerHTML = (m90r && mFol) ? reachBars(mFol, m90r, '최근 90일 도달 계정 기준 · 출처 ' + D.meta.source) : '';
+      reachBox.hidden = !reachBox.innerHTML;
+    }
+
+    /* 보조 지표 — 핵심 수치로 이미 보여 준 항목은 빼고, 남은 지표를 한 줄에 */
+    var hasReach = !!(m90r && mFol);
+    var rest = list.filter(function (m) {
+      if (m === lead || m === m90r || m === mNon) return false;
+      if (hasReach && m === mFol) return false;
+      return true;
+    });
+    var restBox = $('#metrics');
+    if (restBox) {
+      restBox.innerHTML = rest.map(function (m) {
+        return '<li><span class="l">' + esc(m.label) + '</span>' +
+          '<span class="v">' + metricValueHTML(m) + '</span></li>';
+      }).join('');
+      restBox.hidden = !rest.length;
+    }
+  })();
   $('#perfNote').textContent = P.footnote;
 
   /* ---------- 03 WHY ---------- */
@@ -819,21 +918,53 @@
     (g.rows || []).some(function (r) { if (r.key && r.name === '서울') { seoulRow = r; return true; } return false; });
     return !!seoulRow;
   });
-  $('#ageGrid').innerHTML =
-    '<div class="card-head"><h3>' + esc(A.ageHighlights[0] && A.ageHighlights[0].label ? '핵심 타깃' : '타깃') + '</h3><span class="card-cap">팔로워·반응·도달 기준</span></div>' +
-    '<ul class="target-list">' +
-      A.ageHighlights.map(function (a, i) {
-        var m = String(a.value).match(/^(\d+[~\-\u2013]\d+)(.*)$/);
-        var num = m ? m[1] : a.value, tail = m ? m[2] : '';
-        return '<li class="target-row"><span class="t-label">' + esc(a.label) + '</span>' +
-          '<span class="t-value' + (i === 0 ? ' is-key' : '') + '">' + esc(num) + (tail ? '<em>' + esc(tail) + '</em>' : '') + '</span></li>';
-      }).join('') +
-      (seoulRow ? '<li class="target-row"><span class="t-label">서울 팔로워 비중</span><span class="t-value is-key">' + esc(seoulRow.value.toFixed(1)) + '<em>%</em></span></li>' : '') +
-    '</ul>' +
-    '<p class="aud-card-note">서울 중심 팝업·오프라인 행사 홍보에 맞춘 타깃입니다.</p>';
+  /* 연령 — 큰 대표 수치 + 실제 구간만 표시하는 연령축(비중 수치는 데이터에 없으므로 만들지 않음) */
+  (function () {
+    var ages = (A.ageHighlights || []).map(function (a) {
+      var m = String(a.value).match(/(\d+)\s*[~\-\u2013]\s*(\d+)/);
+      return { label: a.label, raw: a.value, display: String(a.value).replace(/\s*세\s*$/, ''), from: m ? Number(m[1]) : null, to: m ? Number(m[2]) : null };
+    });
+    var first = ages[0] || { raw: '', label: '' };
+    var second = ages[1] || null;
+    var nums = [];
+    ages.forEach(function (a) { if (a.from != null) { nums.push(a.from, a.to); } });
+    var axisMin = Math.min.apply(null, [18].concat(nums.length ? nums : [18]));
+    var axisMax = Math.max.apply(null, [44].concat(nums.length ? nums.map(function (n) { return n + 10; }) : [44]));
+    function pos(v) { return Math.max(0, Math.min(100, (v - axisMin) / (axisMax - axisMin) * 100)); }
+
+    var bands = '';
+    function band(a, cls) {
+      if (!a || a.from == null) return '';
+      var left = pos(a.from), right = pos(a.to);
+      return '<span class="age-band ' + cls + '" style="left:' + left.toFixed(1) + '%;width:' + Math.max(1, right - left).toFixed(1) + '%"></span>';
+    }
+    if (second) bands += band(second, 'is-sub');
+    bands += band(first, 'is-key');
+
+    $('#ageGrid').innerHTML =
+      '<div class="card-head"><h3>연령</h3><span class="card-cap">Instagram Insights · 팔로워·반응 기준</span></div>' +
+      '<div class="age-key"><p class="age-big">' + esc(first.display || first.raw) + '<em>세</em></p>' +
+        '<p class="age-cap">' + esc(first.label) + '</p></div>' +
+      (second ? '<div class="age-sec"><p class="v">' + esc(second.display || second.raw) + '<em>세</em></p>' +
+        '<p class="l">' + esc(second.label) + '</p></div>' : '') +
+      '<div class="age-range">' +
+        '<div class="age-axis">' + bands + '</div>' +
+        '<div class="age-ticks">' + (function () {
+          var marks = [axisMin];
+          [first.from, first.to].forEach(function (v) { if (v != null && marks.indexOf(v) < 0) marks.push(v); });
+          if (marks.indexOf(axisMax) < 0) marks.push(axisMax);
+          marks.sort(function (a, b) { return a - b; });
+          return marks.map(function (v) {
+            return '<span style="left:' + pos(v).toFixed(1) + '%">' + v + (v === axisMax ? '+' : '') + '</span>';
+          }).join('');
+        })() + '</div>' +
+        '<div class="age-legend"><span class="is-key"><i></i>' + esc(first.label) + '</span>' +
+          (second ? '<span><i></i>' + esc(second.label) + '</span>' : '') + '</div>' +
+      '</div>';
+  })();
 
   $('#genderBlock').innerHTML =
-    '<div class="card-head"><h3>' + esc(A.gender.title) + '</h3><p class="card-cap">' + esc(A.gender.caption) + '</p></div>' +
+    '<div class="card-head"><h3>성별</h3><span class="card-cap">' + esc(A.gender.caption) + '</span></div>' +
     '<div class="gender-legend"><span><i class="dot--f"></i>여성</span><span><i class="dot--m"></i>남성</span></div>' +
     A.gender.rows.map(function (r) {
       return '<div class="gender-row"><p class="gender-name">' + esc(r.label) + '</p>' +
@@ -843,19 +974,17 @@
         '</div></div>';
     }).join('');
 
-  var maxRegion = 60; /* 막대 스케일 기준(%). 값이 커져도 잘리지 않도록 자동 보정 */
-  A.region.groups.forEach(function (g) {
-    g.rows.forEach(function (r) { if (r.value > maxRegion) maxRegion = Math.ceil(r.value / 10) * 10; });
-  });
-
   $('#regionGrid').innerHTML =
-    '<div class="card-head"><h3>' + esc(A.region.title) + '</h3><p class="card-cap">' + esc(A.region.caption) + '</p></div>' +
+    '<div class="card-head"><h3>지역</h3><span class="card-cap">' + esc(A.region.caption) + '</span></div>' +
     '<div class="region-grid">' +
     A.region.groups.map(function (g) {
-      return '<div class="region-col"><h4>' + esc(g.label) + '</h4>' +
-        g.rows.map(function (r) {
-          var w = Math.max(1.2, (r.value / maxRegion) * 100);
+      var max = 0;
+      g.rows.forEach(function (r) { if (r.value > max) max = r.value; });
+      return '<div class="region-col"><h4>' + esc(String(g.label || '').replace(/\s*주요 지역\s*$/, '')) + '</h4>' +
+        g.rows.map(function (r, i) {
+          var w = max ? Math.max(1.5, (r.value / max) * 100) : 0;
           return '<div class="region-row' + (r.key ? ' is-key' : '') + (r.rest ? ' is-rest' : '') + '">' +
+            '<span class="rk">' + (i + 1) + '</span>' +
             '<span class="region-name">' + esc(r.name) + '</span>' +
             '<span class="region-track"><span class="region-fill" style="--w:' + w.toFixed(2) + '%"></span></span>' +
             '<span class="region-val">' + r.value.toFixed(1) + '%</span></div>';
@@ -1577,7 +1706,7 @@
     var save = p.saveAmount != null ? p.saveAmount : (listBase && p.price ? (Number(listBase) - Number(p.price)) : null);
     var rate = p.discountRate != null ? p.discountRate : (save && listBase ? Math.round(save / listBase * 100) : null);
     var saveLine = (listBase && save)
-      ? '<p class="premium-save"><s>개별 구매 ' + won(listBase) + '</s><b>' + won(save) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b></p>'
+      ? '<p class="premium-save"><span class="ps-base">개별 구매 ' + won(listBase) + '</span><b>' + won(save) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b></p>'
       : '';
 
     /* 카드는 4열 한 줄 안에서 1~3번과 높이를 맞춰야 하므로,
@@ -1689,7 +1818,7 @@
     var save = p.saveAmount != null ? p.saveAmount : (listBase && p.price ? Number(listBase) - Number(p.price) : null);
     if (listBase && save && Number(save) > 0) {
       var rate = saveRate(listBase, save, p.discountRate);
-      return '<p class="plan-highlight plan-highlight--save"><s>개별 구매 ' + won(listBase) + '</s>' +
+      return '<p class="plan-highlight plan-highlight--save"><span class="ph-base">개별 구매 ' + won(listBase) + '</span>' +
         '<b>' + won(save) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b></p>';
     }
     return '<p class="plan-highlight' + (p.highlight ? '' : ' plan-highlight--none') + '"' + (p.highlight ? '' : ' aria-hidden="true"') + '>' +
@@ -1698,7 +1827,10 @@
 
   $('#plans').innerHTML = plans.map(function (p, i) {
     if (premiumTypes(p).length) return premiumCard(p, i);
-    var includes = (p.includes && p.includes.length) ? p.includes : (p.bullets || []);
+    /* 제공 범위 목록에는 상품의 단일 절감 안내를 이미 보여 주므로(아래 강조 줄),
+       같은 할인 문구가 목록에 또 나오지 않게 걸러 냅니다. */
+    var includes = ((p.includes && p.includes.length) ? p.includes : (p.bullets || []))
+      .filter(function (b) { return !/절감/.test(String(b)); });
     var fit = p.fit
       ? '<div class="plan-fit"><p class="plan-fit-label">이런 캠페인에 추천</p>' +
           '<p class="plan-fit-title">' + esc(p.fit) + '</p>' +
@@ -1919,9 +2051,10 @@
           estOptionsHtml +
           estAdvPanel +
         '</div>' +
+        '<div class="est-build" id="estIncluded"><p class="est-build-title">' + esc(est.buildTitle || '총 제공 구성') + '</p><div id="estBuild"></div></div>' +
       '</div>' +
       '<div class="est-summary">' +
-        '<div class="est-build" id="estIncluded"><p class="est-build-title">' + esc(est.buildTitle || '총 제공 구성') + '</p><div id="estBuild"></div></div>' +
+        '<p class="est-summary-label">선택 내역</p>' +
         '<div class="est-lines" id="estLines"></div>' +
         '<p class="est-total"><span>예상 견적</span><strong id="estTotal">0원</strong><em id="estConsult" hidden>+ 별도 협의</em></p>' +
         '<p class="est-save" id="estSave" hidden></p>' +
@@ -2058,7 +2191,8 @@
       var addonItems = [];
       var groups = [];   /* 우측 요약 — 총 제공 구성 */
       if (plan) {
-        var baseItems = (plan.includes && plan.includes.length) ? plan.includes.slice() : (plan.bullets || []).slice();
+        var baseItems = ((plan.includes && plan.includes.length) ? plan.includes.slice() : (plan.bullets || []).slice())
+          .filter(function (x) { return !/절감/.test(String(x)); });
         if (pType) {
           /* 공통 범위에서 "맞춤형 옵션 택 1" 같은 안내 문구는 구성 목록에서 빼고,
              선택한 유형의 실제 제공 항목을 별도 그룹으로 보여 줍니다. */
@@ -2109,7 +2243,7 @@
         if (saveAmt > 0) {
           var rate = calc.rate != null ? calc.rate : saveRate(listPrice, saveAmt, null);
           saveBox.hidden = false;
-          saveBox.innerHTML = '<s>개별 구매 ' + won(listPrice) + '</s><b>' + won(saveAmt) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b>';
+          saveBox.innerHTML = '<span class="es-base">개별 구매 ' + won(listPrice) + '</span><b>' + won(saveAmt) + ' 절감' + (rate ? ' · ' + rate + '%' : '') + '</b>';
         } else {
           saveBox.hidden = true;
           saveBox.innerHTML = '';
