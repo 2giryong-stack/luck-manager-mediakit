@@ -181,8 +181,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .perf-body{display:flex;flex-direction:column;gap:6px;min-width:0}
 .perf-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:17px;font-weight:800;letter-spacing:-.035em;line-height:1.3;color:var(--ink)}
 .perf-handle{font-size:11.5px;font-weight:600;letter-spacing:-.01em;color:var(--ink-4)}
-.perf-role{font-size:12px;font-weight:650;letter-spacing:-.015em;line-height:1.5;color:var(--blue)}
-.perf-intro{font-size:11.5px;line-height:1.65;color:var(--ink-3);letter-spacing:-.005em}
+.perf-role{font-size:12px;font-weight:650;letter-spacing:-.015em;line-height:1.55;color:var(--ink-2)}
 .perf-tags{display:flex;flex-wrap:wrap;gap:5px 9px;margin-top:2px}
 .perf-tags li{padding:3px 0;font-size:10.5px;font-weight:600;color:var(--ink-3);line-height:1.4}
 .perf-tags li + li::before{content:"·";margin-right:5px;color:var(--ink-4)}
@@ -234,17 +233,24 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .perf-hero-value .apx{align-self:flex-start;margin-top:.08em}
 .footnote{margin-top:4px;font-size:11px;line-height:1.8;color:var(--ink-4);letter-spacing:-.005em}
 
-/* ---------- 03 WHY ---------- */
-.why-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(18px,2.6vw,34px)}
-.why-item{display:flex;flex-direction:column;gap:10px;padding-top:22px;border-top:2px solid var(--ink);min-width:0}
-.why-no{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--ink-4);font-variant-numeric:tabular-nums}
-.why-title{font-size:clamp(17px,1.5vw,20px);font-weight:780;letter-spacing:-.035em;line-height:1.36;color:var(--ink);text-wrap:balance}
-.why-stat{font-size:13px;font-weight:750;line-height:1.5;color:var(--blue);letter-spacing:-.02em}
-.why-desc{font-size:12.5px;line-height:1.72;color:var(--ink-3)}
+/* ---------- 03 WHY — 제목 + 포인트 2줄 스펙 카드 ---------- */
+.why-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.4vw,18px)}
+.why-item{display:flex;flex-direction:column;gap:clamp(16px,1.8vw,22px);padding:clamp(18px,1.9vw,24px) clamp(16px,1.7vw,22px);background:#fff;border:1px solid var(--line);border-radius:var(--r);min-width:0;box-shadow:var(--shadow-xs)}
+.why-head{display:grid;gap:6px;min-width:0}
+.why-no{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--blue);font-variant-numeric:tabular-nums}
+.why-no::after{content:"";flex:1;height:1px;background:var(--line)}
+.why-title{font-size:clamp(15px,1.3vw,17px);font-weight:800;letter-spacing:-.03em;line-height:1.32;color:var(--ink);text-wrap:balance}
+.why-points{display:grid;gap:clamp(10px,1.1vw,14px);margin-top:auto}
+.why-point{display:grid;gap:3px;min-width:0}
+.why-point .wp-k{font-size:10.5px;font-weight:600;color:var(--ink-4);letter-spacing:-.005em}
+.why-point .wp-v{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 3px;font-size:clamp(19px,1.75vw,23px);font-weight:800;letter-spacing:-.045em;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.why-point .wp-v em{font-style:normal;font-size:.52em;font-weight:700;letter-spacing:-.02em;color:var(--ink-3);margin-left:1px}
+.why-point.is-text{grid-template-columns:auto minmax(0,1fr);align-items:start;column-gap:9px}
+.why-point.is-text::before{content:"";width:5px;height:5px;margin-top:.52em;border-radius:50%;background:var(--blue)}
+.why-point.is-text .wp-v{display:block;font-size:clamp(13.5px,1.15vw,15px);font-weight:750;letter-spacing:-.03em;line-height:1.45;color:var(--ink)}
 
 /* ---------- 04 AUDIENCE ---------- */
-.aud-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px) clamp(24px,4vw,56px)}
-.aud-card{min-width:0;display:flex;flex-direction:column}
+.aud-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,64px) clamp(24px,4vw,56px)}.aud-card{min-width:0;display:flex;flex-direction:column}
 .aud-age{grid-column:1}
 .aud-gender{grid-column:2}
 .aud-region{grid-column:1 / -1;padding-top:clamp(24px,3vw,36px);border-top:1px solid var(--line)}
@@ -306,7 +312,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .region-row.is-key .region-fill{background:linear-gradient(90deg,#3B82F6,#2563EB)}
 .region-row.is-key .region-val{color:var(--blue);font-weight:800}
 .region-row.is-rest .region-fill{background:#DDE4EE}
-.aud-note{margin-top:clamp(24px,3vw,36px);font-size:clamp(13px,1.2vw,15px);font-weight:650;letter-spacing:-.02em;line-height:1.6;color:var(--blue-ink);max-width:760px}
 
 /* ---------- 05 브랜드 ---------- */
 .partner-legend{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:22px}
@@ -977,8 +982,8 @@ a.info-value:hover{color:#7EB0FF}
   .perf-rest li:last-child{grid-column:1/-1}
   .hr-row{grid-template-columns:minmax(78px,auto) minmax(0,1fr) auto;gap:8px}
   .hr-row .hr-name{font-size:10.5px;letter-spacing:-.02em}
-  .why-grid{grid-template-columns:1fr;gap:20px}
-  .why-item{padding-top:16px}
+  .why-grid{grid-template-columns:1fr;gap:14px}
+  .why-item{padding:18px 16px}
   .region-grid{grid-template-columns:1fr;gap:22px}
   .age-big{font-size:clamp(48px,15vw,64px)}
   .plan-title,.plan-desc,.plan-fit{min-height:0}

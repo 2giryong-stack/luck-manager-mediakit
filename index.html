@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 
-<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ig1">
+<link rel="stylesheet" href="assets/mediakit-ui.css?v=20261210ig2">
 </head>
 <body>
 
@@ -133,7 +133,6 @@
         <div class="aud-card aud-gender reveal d1" id="genderBlock"></div>
         <div class="aud-card aud-region reveal d2" id="regionGrid"></div>
       </div>
-      <p class="aud-note reveal" id="audNote"></p>
     </div>
   </section>
 
@@ -434,6 +433,17 @@
   /* ---------- Supabase 데이터 → 화면 데이터(data.js 구조) ---------- */
   function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function overlay(base, patch) { return isObj(patch) ? Object.assign({}, base, patch) : base; }
+  /* 01~04 문구 간소화(2026-12-10) — 이 구간의 설명 문장·카드 본문은 data.js/렌더가 소유합니다.
+     운영 DB(mediakit_channels)의 hero/performance/why/audience JSON 에 예전 장문이 남아 있어도
+     화면을 덮어쓰지 않도록 해당 키만 걸러 낸 뒤 병합합니다.
+     · why.items    : 카드 제목·포인트 구성(수치는 성과·타깃 지표에서 동적 바인딩)
+     · 주저리 문장 : hero.intro / performance.sub / why.sub / audience.sub·note */
+  function withoutKeys(src, keys) {
+    if (!isObj(src)) return src;
+    var out = {};
+    Object.keys(src).forEach(function (k) { if (keys.indexOf(k) < 0) out[k] = src[k]; });
+    return out;
+  }
   function numOrNull(v) {
     if (v === null || v === undefined || v === '') return null;
     var n = Number(v);
@@ -484,10 +494,10 @@
       asOf: ch.as_of || BASE.meta.asOf,
       source: ch.source || BASE.meta.source
     };
-    D.hero = overlay(BASE.hero, ch.hero);
-    D.performance = overlay(BASE.performance, ch.performance);
-    D.why = overlay(BASE.why, ch.why);
-    D.audience = overlay(BASE.audience, ch.audience);
+    D.hero = overlay(BASE.hero, withoutKeys(ch.hero, ['intro']));
+    D.performance = overlay(BASE.performance, withoutKeys(ch.performance, ['sub']));
+    D.why = overlay(BASE.why, withoutKeys(ch.why, ['sub', 'items']));
+    D.audience = overlay(BASE.audience, withoutKeys(ch.audience, ['sub', 'note']));
     /* 콘텐츠 성과 영역 버전 — DB content_data 의 rev 가 data.js 최신 rev 와 다르면(구버전이면)
        data.js 최신 구성으로 보여 줍니다. 미리보기도 같은 기준을 씁니다(이 섹션은 문구·수치가
        data.js 에서 관리되므로 미리보기와 공개 화면이 달라지지 않게 합니다). */
@@ -767,7 +777,13 @@
     '<span class="hn-unit">' + esc(t.suffix) + '</span>';
   $('#heroHeadline').textContent = h.headline || '팜업·전시·브랜드 캠페인을 서울 2030 소비자에게 알리는 미디어';
   $('#heroSub').textContent = h.subcopy;
-  $('#heroIntro').textContent = h.intro;
+  /* HERO 소개 — 헤드라인·서브카피와 겹치지 않는 짧은 한 줄(없으면 자리도 차지하지 않음) */
+  (function () {
+    var line = String(h.introLine || '').trim();
+    var el = $('#heroIntro');
+    el.textContent = line;
+    el.hidden = !line;
+  })();
   $('#heroSpecialty').innerHTML = (h.specialty || '팜업스토어 · 전시 · 브랜드 캠페인 · 캐릭터 IP')
     .split('·').map(function (s) { return '<span>' + esc(String(s).trim()) + '</span>'; }).join('');
 
@@ -820,8 +836,7 @@
       '<div class="perf-body">' +
         '<p class="perf-name">' + esc(pf.name || D.meta.brandKo) +
           (pf.handle ? '<span class="perf-handle">' + esc(pf.handle) + '</span>' : '') + '</p>' +
-        (pf.role ? '<p class="perf-role">' + esc(pf.role) + '</p>' : '') +
-        (pf.intro ? '<p class="perf-intro">' + esc(pf.intro) + '</p>' : '') +
+        (pf.role || pf.intro ? '<p class="perf-role">' + esc(pf.role || pf.intro) + '</p>' : '') +
         (tags.length ? '<ul class="perf-tags">' + tags.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
         (pf.link
           ? '<a class="perf-link" href="' + esc(pf.link) + '" target="_blank" rel="noopener">' +
@@ -897,15 +912,67 @@
   })();
   $('#perfNote').textContent = P.footnote;
 
-  /* ---------- 03 WHY ---------- */
+  /* ---------- 03 WHY ----------
+     카드 = 제목 + 핵심 포인트 2줄. 01·02 카드의 수치는 data.js 또는 DB 의
+     performance.metrics · audience(region/ageHighlights) 에서 읽어 바인딩합니다.
+     (수치를 코드에 박아 두지 않으므로 지표가 갱신되면 카드도 같이 바뀝니다.) */
   var W = D.why;
   $('#whyHead').innerHTML = secHead(no('why'), W.label, W.kicker, W.title, W.sub);
-  $('#whyGrid').innerHTML = W.items.map(function (w) {
+
+  function whyMetric(re) {
+    var list = (D.performance && D.performance.metrics) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (re.test(String(list[i].label || ''))) return list[i];
+    }
+    return null;
+  }
+  function whySeoulRow() {
+    var groups = (D.audience && D.audience.region && D.audience.region.groups) || [];
+    var fallback = null;
+    for (var i = 0; i < groups.length; i++) {
+      var isFollower = /팔로워/.test(String(groups[i].label || ''));
+      var rows = groups[i].rows || [];
+      for (var j = 0; j < rows.length; j++) {
+        if (String(rows[j].name || '') !== '서울') continue;
+        if (isFollower) return rows[j];
+        if (!fallback) fallback = rows[j];
+      }
+    }
+    return fallback;
+  }
+  function whyAge() {
+    var a = (D.audience && D.audience.ageHighlights) || [];
+    return a.length ? String(a[0].value || '') : '';
+  }
+  function whyPoint(p) {
+    var k = esc(p.k || ''), v = '', suffix = '', num = false;
+    if (p.metric) {
+      var m = whyMetric(new RegExp(p.metric));
+      if (!m) return '';
+      v = metricDisplay(m); suffix = p.suffix || ''; num = true;
+    } else if (p.seoul) {
+      var r = whySeoulRow(), n = r ? Number(r.value) : NaN;
+      if (!isFinite(n)) return '';
+      v = (Math.round(n * 10) / 10).toFixed(1) + '%'; num = true;
+    } else if (p.age) {
+      v = whyAge(); if (!v) return ''; num = true;
+    } else {
+      v = String(p.text || ''); if (!v) return '';
+    }
+    if (num) {
+      return '<li class="why-point is-num"><span class="wp-k">' + k + '</span>' +
+        '<span class="wp-v">' + esc(v) + (suffix ? '<em>' + esc(suffix) + '</em>' : '') + '</span></li>';
+    }
+    return '<li class="why-point is-text"><span class="wp-v">' + esc(v) + '</span></li>';
+  }
+  $('#whyGrid').innerHTML = (W.items || []).map(function (w) {
+    var points = (w.points || []).map(whyPoint).filter(function (h2) { return h2; }).join('');
     return '<article class="why-item">' +
-      '<p class="why-no">' + esc(w.no) + '</p>' +
-      '<h3 class="why-title">' + esc(w.title) + '</h3>' +
-      (w.stat ? '<p class="why-stat">' + esc(w.stat) + '</p>' : '') +
-      '<p class="why-desc">' + esc(w.desc) + '</p>' +
+      '<div class="why-head">' +
+        '<p class="why-no">' + esc(w.no) + '</p>' +
+        '<h3 class="why-title">' + esc(w.title) + '</h3>' +
+      '</div>' +
+      (points ? '<ul class="why-points">' + points + '</ul>' : '') +
       '</article>';
   }).join('');
 
@@ -990,7 +1057,6 @@
             '<span class="region-val">' + r.value.toFixed(1) + '%</span></div>';
         }).join('') + '</div>';
     }).join('') + '</div>';
-  $('#audNote').textContent = A.note;
 
   /* ---------- 06 CONTENT · 콘텐츠 성과(세일즈) ---------- */
   var C = D.content, V = C.views || {};

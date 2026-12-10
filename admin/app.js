@@ -1891,7 +1891,7 @@
         '<div style="padding-top:22px">' + cb('hero.total.approx', !!(h.total && h.total.approx), '숫자 앞에 "약" 붙이기') + '</div>' +
       '</div>' +
       f('서브카피', tf('hero.subcopy', h.subcopy)) +
-      f('채널 소개', af('hero.intro', h.intro, 3)) +
+      f('한 줄 소개 (비우면 표시 안 함)', tf('hero.introLine', h.introLine), '헤드라인·서브카피와 겹치지 않는 짧은 한 줄만 보입니다.') +
       f('보조 지표 칩 (줄바꿈으로 구분)', af('hero.chipsText', (h.chips || []).join('\n'), 4)) +
       '</div>';
 
